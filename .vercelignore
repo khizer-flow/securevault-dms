@@ -1,0 +1,17 @@
+.venv/
+data/
+uploads/
+securevault/
+tests/
+benchmarks/
+contracts/
+docs/
+STUDY_GUIDE.md
+STUDY_GUIDE.docx
+*.docx
+*.db
+*.py
+Dockerfile
+docker-compose.yml
+render.yaml
+requirements.txt

@@ -16,8 +16,10 @@ uploads/
 STUDY_GUIDE.md
 STUDY_GUIDE.docx
 *.docx
+.vercel/
 
 # IDE
 .vscode/
 .idea/
 .DS_Store
+.vercel
