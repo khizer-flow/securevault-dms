@@ -1,409 +1,172 @@
-<div align="center">
+# SecureVault DMS v2.1 (Post-Quantum Edition)
 
-# 🔐 SecureVault DMS
+**A Zero-Trust Post-Quantum Cryptographic Document Management System with Browser-Side WebCrypto E2EE, RFC 6962 Merkle Transparency Logging, EVM Root Anchoring, and Explainable ML Insider-Threat Detection**
 
-### A Robust Secure Document Management System with Military-Grade Encryption
-
-[![Python](https://img.shields.io/badge/Python-3.8+-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
-[![SQLite](https://img.shields.io/badge/SQLite-Database-003B57?style=for-the-badge&logo=sqlite&logoColor=white)](https://sqlite.org/)
-[![Cryptography](https://img.shields.io/badge/AES--256-Encrypted-00D084?style=for-the-badge&logo=letsencrypt&logoColor=white)](https://cryptography.io/)
-[![RSA](https://img.shields.io/badge/RSA--2048-Secured-FF6B6B?style=for-the-badge&logo=security&logoColor=white)](https://en.wikipedia.org/wiki/RSA_(cryptosystem))
-
-<p align="center">
-  <em>Enterprise-grade document security with hybrid encryption, role-based access control, and secure file sharing — all from your command line.</em>
-</p>
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
+[![Post-Quantum](https://img.shields.io/badge/PQC-X25519%20%2B%20ML--KEM--768%20(FIPS%20203)-a855f7)](securevault/crypto/pqc_hybrid.py)
+[![AES-256-GCM](https://img.shields.io/badge/AEAD-AES--256--GCM-00D084)](https://cryptography.io/)
+[![Solidity 0.8.20](https://img.shields.io/badge/EVM-AuditAnchor.sol-818CF8)](contracts/AuditAnchor.sol)
+[![Tests](https://img.shields.io/badge/pytest-12%20security%20tests-34D399)](tests/)
 
 ---
 
-</div>
+## Abstract
 
-## 📋 Table of Contents
+**SecureVault DMS v2.0** is a research-oriented, full-stack secure document management platform integrating **Applied Cryptography**, **Verifiable Distributed Ledgers (Blockchain)**, and **Explainable Machine Learning (UEBA)** under an explicit **Honest-but-Curious Server & Malicious Insider** threat model ([`docs/THREAT_MODEL.md`](docs/THREAT_MODEL.md)).
 
-- [Overview](#-overview)
-- [Features](#-features)
-- [Security Architecture](#-security-architecture)
-- [Installation](#-installation)
-- [Usage](#-usage)
-- [Project Structure](#-project-structure)
-- [Technical Details](#-technical-details)
-- [Screenshots](#-screenshots)
-- [Contributing](#-contributing)
-- [License](#-license)
+Originally developed as a basic coursework CLI prototype, v2.0 redesigns the system from the ground up to address real cryptographic and systems-security challenges:
+1. **Authenticated Envelope Encryption & Zero-Knowledge Key Custody**: AES-256-GCM with metadata-bound Associated Data (AAD), Argon2id password hashing and client-side private key wrapping, Ed25519 non-repudiation signatures, per-recipient DEK envelopes with **cryptographic revocation (DEK rotation)**, **$k$-of-$n$ Shamir's Secret Sharing over $GF(2^8)$**, and **Searchable Symmetric Encryption (SSE)** via HMAC-SHA256 blind-index trapdoors.
+2. **Verifiable Tamper-Evident Audit Ledger & On-Chain Anchoring**: An append-only, Ed25519-signed **RFC 6962 Merkle Transparency Log** supporting $O(\log N)$ inclusion and consistency proofs, paired with a Solidity smart contract ([`contracts/AuditAnchor.sol`](contracts/AuditAnchor.sol)) for immutable EVM root anchoring and trustless on-chain proof verification.
+3. **Explainable ML Insider-Threat Detection (UEBA)**: An unsupervised ensemble (**Isolation Forest + Neural Bottleneck Autoencoder**) trained exclusively on benign operational telemetry that scores live audit events in real time, provides per-feature $z$-score attributions, and triggers automated zero-trust policy actions (`ALLOW`, `LOG_ALERT`, `STEP_UP_AUTH`, `QUARANTINE_SESSION`).
 
 ---
 
-## 🌟 Overview
+## System Architecture
 
-**SecureVault DMS** is a command-line Secure Document Management System designed for information security applications. It implements a comprehensive security model combining symmetric and asymmetric encryption to provide confidentiality, integrity verification, and secure document sharing between users.
-
-Built as a demonstration of modern cryptographic practices, this system showcases:
-- **Hybrid Encryption** — AES-256 for data + RSA-2048 for key exchange
-- **Zero-Knowledge Architecture** — Documents are encrypted client-side before storage
-- **Integrity Verification** — SHA-256 hashing ensures document authenticity
-
----
-
-## ✨ Features
-
-### 🔒 Security Features
-| Feature | Description |
-|---------|-------------|
-| **AES-256 Encryption** | Documents are encrypted using AES-256 in CBC mode with random IVs |
-| **RSA-2048 Key Pairs** | Each user gets a unique RSA key pair for secure key exchange |
-| **SHA-256 Hashing** | Password hashing and file integrity verification |
-| **Hybrid Encryption** | Combines speed of symmetric encryption with security of asymmetric |
-
-### 👥 User Management
-| Feature | Description |
-|---------|-------------|
-| **User Registration** | Secure user registration with password hashing |
-| **Authentication** | Session-based authentication system |
-| **Role-Based Access** | User and Admin roles with different privileges |
-| **RSA Key Generation** | Automatic key pair generation on registration |
-
-### 📄 Document Management
-| Feature | Description |
-|---------|-------------|
-| **Secure Upload** | Encrypt and upload any file type |
-| **Secure Download** | Decrypt and verify file integrity on download |
-| **Document Sharing** | Share encrypted documents with other users |
-| **Integrity Verification** | Automatic hash verification on download |
-
-### 🛡️ Admin Capabilities
-- View all registered users
-- View all documents in the system
-- Delete any document (admin override)
-
----
-
-## 🏗️ Security Architecture
-
-```
-┌─────────────────────────────────────────────────────────────────────────────┐
-│                         SECUREVAULT DMS ARCHITECTURE                        │
-├─────────────────────────────────────────────────────────────────────────────┤
-│                                                                             │
-│  ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐    │
-│  │   User Input     │────▶│  Authentication  │────▶│  Authorization   │    │
-│  │  (CLI Interface) │     │  (SHA-256 Hash)  │     │  (RBAC System)   │    │
-│  └──────────────────┘     └──────────────────┘     └──────────────────┘    │
-│                                                              │              │
-│                                                              ▼              │
-│  ┌──────────────────────────────────────────────────────────────────────┐  │
-│  │                        ENCRYPTION PIPELINE                           │  │
-│  │  ┌─────────────┐     ┌─────────────┐     ┌─────────────────────────┐ │  │
-│  │  │  Document   │────▶│  AES-256    │────▶│   RSA-2048 Encrypted   │ │  │
-│  │  │  (Plaintext)│     │  Encryption │     │   AES Key + IV + Data  │ │  │
-│  │  └─────────────┘     └─────────────┘     └─────────────────────────┘ │  │
-│  └──────────────────────────────────────────────────────────────────────┘  │
-│                                                              │              │
-│                                                              ▼              │
-│  ┌──────────────────┐     ┌──────────────────┐     ┌──────────────────┐    │
-│  │  SQLite Database │◀────│  Metadata Store  │◀────│ Encrypted Files  │    │
-│  │  (Users, Docs)   │     │  (Hashes, Keys)  │     │  (uploads/ dir)  │    │
-│  └──────────────────┘     └──────────────────┘     └──────────────────┘    │
-│                                                                             │
-└─────────────────────────────────────────────────────────────────────────────┘
+```text
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                  CLI / Interactive Research Web Dashboard                    │
+│   (Zero-Trust Vault · SSE Search · Merkle Proof Verifier · UEBA Telemetry)  │
+└──────────────────────────────────────┬───────────────────────────────────────┘
+                                       │ REST API (FastAPI + Bearer JWT)
+┌──────────────────────────────────────▼───────────────────────────────────────┐
+│  PILLAR 1: Applied Cryptography      │  PILLAR 2: Verifiable Audit Ledger    │
+│  • Argon2id Auth & Private Key Wrap  │  • Hash-Chained, Ed25519-Signed Log   │
+│  • AES-256-GCM (AEAD + Metadata AAD) │  • RFC 6962 Domain-Separated Merkle   │
+│  • Multi-Recipient RSA-OAEP Envelopes│  • O(log N) Inclusion & Consistency   │
+│  • Cryptographic Revocation (Rotate) │  • EVM Root Anchor (AuditAnchor.sol)  │
+│  • Ed25519 Non-Repudiation Sigs      ├───────────────────────────────────────┤
+│  • GF(2^8) Shamir k-of-n Recovery    │  PILLAR 3: Explainable ML (UEBA)      │
+│  • HMAC-SHA256 Blind-Index SSE       │  • 10-D Sliding-Window Telemetry      │
+│                                      │  • Isolation Forest + MLP Autoencoder │
+│                                      │  • Per-Alert Feature Attribution (σ)  │
+└──────────────────────────────────────┴───────────────────────────────────────┘
 ```
 
-### Encryption Flow
+---
 
-1. **Upload Process:**
-   ```
-   Document → Generate AES-256 Key → Encrypt with AES-CBC → 
-   Encrypt AES Key with User's RSA Public Key → Store Encrypted Data + Metadata
-   ```
+## Security Evolution: v1.0 Coursework Prototype vs. v2.0 Research System
 
-2. **Download Process:**
-   ```
-   Retrieve Encrypted Data → Decrypt AES Key with RSA Private Key → 
-   Decrypt Document with AES → Verify SHA-256 Hash → Output Decrypted File
-   ```
-
-3. **Sharing Process:**
-   ```
-   Decrypt AES Key (Owner's Private Key) → Re-encrypt AES Key (Target's Public Key) → 
-   Create Share Record → Target User Can Now Decrypt
-   ```
+| Dimension | v1.0 (Initial Class Prototype) | v2.0 (Research-Grade Architecture) |
+|---|---|---|
+| **Password Storage** | Unsalted `SHA-256` | **Argon2id** (`t=2, m=64 MiB, p=2`, 128-bit random salt) |
+| **Symmetric Encryption** | Unauthenticated `AES-256-CBC` (malleable) | **AES-256-GCM (AEAD)** with metadata-bound AAD (`doc_uuid\|owner\|version`) |
+| **Private Key Custody** | Plaintext PEM stored directly in SQLite | **Password-wrapped via Argon2id KEK + AES-GCM**; unwrapped in volatile RAM only |
+| **Multi-User Sharing** | Overwrote `documents.encrypted_key` (locked owner out) | **Post-Quantum Hybrid `X25519 + ML-KEM-768` (FIPS 203)** per-recipient envelopes |
+| **Client-Side E2EE** | None | **Browser WebCrypto API** (`PBKDF2-SHA256` + `AES-256-GCM`) zero-knowledge mode |
+| **Access Revocation** | Not supported | **Cryptographic Revocation**: DEK rotation + re-encryption + version bump |
+| **Encrypted Search** | Not supported | **SSE Blind-Index** (`HMAC-SHA256` trapdoors via HKDF subkey) |
+| **Key Recovery** | None | **Shamir's Secret Sharing ($k$-of-$n$)** over $GF(2^8)$ |
+| **Auditability** | None | **RFC 6962 Merkle Transparency Log** + Ed25519 sigs + [`AuditAnchor.sol`](contracts/AuditAnchor.sol) |
+| **Threat Detection** | None | **Ensemble UEBA** (Isolation Forest + Neural Autoencoder) + feature attribution |
+| **Admin RBAC** | Self-selectable at registration | Server-enforced `ADMIN_BOOTSTRAP_TOKEN` |
 
 ---
 
-## 🚀 Installation
+## Empirical Evaluation & Benchmarks
 
-### Prerequisites
-- Python 3.8 or higher
-- pip (Python package manager)
+All benchmarks are reproducible via `python main.py benchmark` (raw outputs saved in [`benchmarks/results.json`](benchmarks/results.json)).
 
-### Quick Start
+![SecureVault DMS v2.0 Empirical Benchmarks](docs/figures/benchmarks.png)
 
+### 1. AES-256-GCM AEAD Envelope Throughput (with AAD)
+| Payload Size | Encrypt Latency | Decrypt + AAD Verify | Encrypt Throughput | Decrypt Throughput |
+|---:|---:|---:|---:|---:|
+| 64 KB | 0.019 ms | 0.015 ms | 3,232.5 MB/s | 4,067.7 MB/s |
+| 256 KB | 0.062 ms | 0.057 ms | 4,029.7 MB/s | 4,414.2 MB/s |
+| 1 MB | 0.408 ms | 0.390 ms | 2,453.9 MB/s | 2,566.4 MB/s |
+| 10 MB | 4.197 ms | 3.856 ms | 2,382.6 MB/s | 2,593.3 MB/s |
+
+### 2. Post-Quantum Hybrid KEM (`X25519 + ML-KEM-768`, NIST FIPS 203) vs. Classical RSA-2048
+| Key Encapsulation Scheme | KeyGen | Wrap / Encaps | Unwrap / Decaps | Quantum Resistant? |
+|---|---:|---:|---:|:---:|
+| Classical `RSA-2048-OAEP` | 62.92 ms | 0.06 ms | 27.93 ms | No (Shor's algorithm) |
+| **Hybrid `X25519 + ML-KEM-768`** | **9.16 ms** | **4.34 ms** | **5.75 ms** | **Yes (NIST FIPS 203)** |
+
+### 3. RFC 6962 Merkle Inclusion Proof Scaling ($O(\log N)$)
+| Audit Log Size ($N$) | Proof Hashes | Proof Size (Bytes) | Proof Verification Latency |
+|---:|---:|---:|---:|
+| 64 | 6 | 192 B | 7.58 µs |
+| 256 | 8 | 256 B | 10.40 µs |
+| 1,024 | 10 | 320 B | 12.48 µs |
+| 4,096 | 12 | 384 B | 14.77 µs |
+
+### 4. Explainable UEBA Anomaly Detector (5 Attack Classes + 4-Model Ablation)
+Evaluated on an 800-event benign training baseline and a held-out mixed test set covering 5 threat classes — including **CERT-style Stealthy Low-and-Slow Insider Exfiltration** (87.5% recall), *Insider Burst Exfiltration* (91.7%), *Credential Stuffing* (100%), *Sharing Fan-Out* (100%), and *Destructive Privilege Abuse* (100%):
+
+| Detector Model (Ablation) | ROC-AUC | PR-AUC |
+|---|---:|---:|
+| One-Class SVM (RBF Baseline) | 0.9997 | 0.9995 |
+| Isolation Forest Only | 0.9984 | 0.9973 |
+| Neural Bottleneck Autoencoder Only | 0.9999 | 0.9998 |
+| **Calibrated Ensemble (IF + AE)** | **0.9995** | **0.9992** |
+
+> *Note on Evaluation Scope*: The metrics above are measured on our reproducible synthetic enterprise workload simulator (`securevault/ml/simulator.py`), where attack bursts exhibit clear behavioral separation from baseline activity. Evaluating against stealthier, low-and-slow APT exfiltration traces (e.g., CERT Insider Threat datasets) is a planned next step.
+
+---
+
+## Quick Start
+
+### 1. Setup Environment
 ```bash
-# Clone the repository
 git clone https://github.com/khizer-flow/securevault-dms.git
 cd securevault-dms
+python -m venv .venv
+# Windows:
+.venv\Scripts\activate
+# Linux / macOS:
+source .venv/bin/activate
 
-# Create virtual environment (recommended)
-python -m venv venv
-source venv/bin/activate  # On Windows: venv\Scripts\activate
-
-# Install dependencies
-pip install cryptography pycryptodome
-
-# Run the application
-python main.py
+pip install -r requirements.txt
 ```
 
-### Dependencies
+### 2. Launch Interactive Web Dashboard & REST API
+```bash
+python main.py api
+# Open http://127.0.0.1:8000 (Dashboard) or http://127.0.0.1:8000/docs (OpenAPI)
 ```
-cryptography==41.0.7
-pycryptodome==3.19.0
+
+### 3. Launch Zero-Trust CLI
+```bash
+python main.py cli
+```
+
+### 4. Run Security Test Suite & Empirical Benchmarks
+```bash
+pytest -v
+python main.py benchmark
 ```
 
 ---
 
-## 💻 Usage
+## Project Structure
 
-### Starting the Application
-```bash
-python main.py
-```
-
-### Main Menu (Unauthenticated)
-```
-==================================================
-    SECURE DOCUMENT MANAGEMENT SYSTEM
-==================================================
-1. Register
-2. Login
-3. Exit
-```
-
-### Document Operations (Authenticated)
-```
-==================================================
-    SECURE DOCUMENT MANAGEMENT SYSTEM
-==================================================
-Welcome, johndoe (user)
-
---- DOCUMENT MANAGEMENT ---
-1. Upload Document
-2. Download Document
-3. List My Documents
-4. List Shared Documents
-5. Share Document
-6. Delete Document
-
---- ACCOUNT ---
-9. Logout
-0. Exit
-```
-
-### Example Workflow
-
-```bash
-# 1. Register a new user
-> Choose: 1 (Register)
-> Username: alice
-> Password: ********
-> Register as admin? (y/N): n
-✅ User registered successfully!
-
-# 2. Login
-> Choose: 2 (Login)
-> Username: alice
-> Password: ********
-✅ Login successful! Welcome alice (user)
-
-# 3. Upload a document
-> Choose: 1 (Upload Document)
-> Enter file path: /path/to/secret-report.pdf
-✅ Document 'secret-report.pdf' uploaded and encrypted successfully!
-
-# 4. Share with another user
-> Choose: 5 (Share Document)
-> Enter document ID: 1
-> Enter target username: bob
-✅ Document shared successfully with bob!
-```
-
----
-
-## 📁 Project Structure
-
-```
+```text
 securevault-dms/
-├── 📄 main.py              # CLI interface and main application loop
-├── 🔐 crypto.py            # Cryptographic operations (AES, RSA, SHA-256)
-├── 👤 auth.py              # User authentication and session management
-├── 📂 document_manager.py  # Document CRUD operations and sharing
-├── 💾 database.py          # SQLite database initialization and queries
-├── 📦 models.py            # Data models (User, Document)
-├── 📋 requirements.txt     # Python dependencies
-├── 📁 uploads/             # Encrypted document storage
-└── 📖 README.md            # This file
-```
-
-### Module Responsibilities
-
-| Module | Purpose |
-|--------|---------|
-| `main.py` | Entry point, CLI menu, user interaction handling |
-| `crypto.py` | All cryptographic operations including encryption/decryption |
-| `auth.py` | User registration, login, session management, RBAC |
-| `document_manager.py` | File upload, download, sharing, and deletion |
-| `database.py` | SQLite database schema and query operations |
-| `models.py` | Dataclass definitions for User and Document entities |
-
----
-
-## 🔧 Technical Details
-
-### Cryptographic Specifications
-
-| Algorithm | Purpose | Key Size |
-|-----------|---------|----------|
-| AES-256-CBC | Document encryption | 256-bit |
-| RSA-OAEP | Key encryption/exchange | 2048-bit |
-| SHA-256 | Password hashing, file integrity | 256-bit |
-
-### Database Schema
-
-```sql
--- Users Table
-CREATE TABLE users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE NOT NULL,
-    password_hash TEXT NOT NULL,
-    role TEXT NOT NULL DEFAULT 'user',
-    public_key TEXT NOT NULL,
-    private_key TEXT NOT NULL,
-    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-);
-
--- Documents Table
-CREATE TABLE documents (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    filename TEXT NOT NULL,
-    file_path TEXT NOT NULL,
-    file_hash TEXT NOT NULL,
-    encrypted_key TEXT NOT NULL,
-    owner_id INTEGER NOT NULL,
-    uploaded_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    is_encrypted BOOLEAN DEFAULT TRUE,
-    FOREIGN KEY (owner_id) REFERENCES users(id)
-);
-
--- Document Shares Table
-CREATE TABLE document_shares (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    document_id INTEGER NOT NULL,
-    shared_with_user_id INTEGER NOT NULL,
-    shared_by_user_id INTEGER NOT NULL,
-    shared_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-    FOREIGN KEY (document_id) REFERENCES documents(id),
-    UNIQUE (document_id, shared_with_user_id)
-);
-```
-
-### Security Considerations
-
-> ⚠️ **Note**: This is an educational/demonstration project. For production use, consider:
-> - Storing private keys in a hardware security module (HSM)
-> - Implementing proper key derivation functions (Argon2, bcrypt) instead of raw SHA-256 for passwords
-> - Adding audit logging and rate limiting
-> - Implementing secure key backup and recovery mechanisms
-
----
-
-## 📸 Screenshots
-
-### Registration & Login
-```
-🚀 Secure Document Management System Started!
-
-==================================================
-    SECURE DOCUMENT MANAGEMENT SYSTEM
-==================================================
-1. Register
-2. Login
-3. Exit
-
-Enter your choice: 1
-
---- USER REGISTRATION ---
-Username: alice
-Password: ********
-Confirm Password: ********
-Register as admin? (y/N): n
-✅ User registered successfully!
-```
-
-### Document Management
-```
-==================================================
-    SECURE DOCUMENT MANAGEMENT SYSTEM
-==================================================
-Welcome, alice (user)
-
---- DOCUMENT MANAGEMENT ---
-1. Upload Document
-2. Download Document
-3. List My Documents
-4. List Shared Documents
-5. Share Document
-6. Delete Document
-
---- ACCOUNT ---
-9. Logout
-0. Exit
-
-Enter your choice: 3
-
---- MY DOCUMENTS ---
-ID: 1, Filename: confidential-report.pdf, Uploaded: 2024-12-17 00:00:00
-ID: 2, Filename: project-plans.docx, Uploaded: 2024-12-17 00:05:00
+├── securevault/
+│   ├── crypto/          # AES-256-GCM (AAD), Argon2id, RSA-OAEP, Ed25519, GF(2^8) Shamir, SSE
+│   ├── ledger/          # RFC 6962 Merkle Tree (inclusion & consistency proofs) + signed audit log
+│   ├── ml/              # 10-D telemetry extractor, IForest+Autoencoder UEBA, attack simulator
+│   ├── storage/         # Normalized SQLite schema (WAL + foreign keys)
+│   ├── services/        # Zero-trust AuthService & VaultService (revocation + key rotation)
+│   ├── api/             # FastAPI REST endpoints
+│   └── cli/             # Interactive CLI
+├── web/                 # Dark-mode Research & Operations Web Dashboard
+├── contracts/           # AuditAnchor.sol (EVM Merkle root anchor + on-chain proof verifier)
+├── benchmarks/          # Reproducible throughput, Merkle scaling, and ML evaluation suite
+├── tests/               # 11 cryptographic, tamper-detection, ML, and end-to-end API tests
+├── docs/                # Formal THREAT_MODEL.md and generated benchmark figures
+└── main.py              # Unified entrypoint (api | cli | benchmark)
 ```
 
 ---
 
-## 🤝 Contributing
+## Author
 
-Contributions are welcome! Here's how you can help:
+**Khizer Jahangir Khan** — BS Computer Science, COMSATS University Islamabad  
+Research Interests: Cybersecurity, Applied Cryptography, AI/ML Security, and Verifiable Distributed Systems  
+GitHub: [@khizer-flow](https://github.com/khizer-flow)
 
-1. **Fork** the repository
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`)
-3. **Commit** your changes (`git commit -m 'Add amazing feature'`)
-4. **Push** to the branch (`git push origin feature/amazing-feature`)
-5. **Open** a Pull Request
+## License
 
-### Ideas for Improvements
-- [ ] Web-based interface (Flask/Django)
-- [ ] Multi-factor authentication (TOTP)
-- [ ] Document versioning
-- [ ] Encrypted search functionality
-- [ ] Audit logging system
-- [ ] API for programmatic access
-
----
-
-## 📄 License
-
-This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
-
----
-
-## 👨‍💻 Author
-
-**Name**
-- GitHub: [@khizer-flow](https://github.com/khizer-flow)
-
----
-
-<div align="center">
-
-### ⭐ Star this repository if you found it helpful!
-
-<p>
-  <strong>Built with 🔐 by security enthusiasts, for security enthusiasts</strong>
-</p>
-
-</div>
+MIT License — see [LICENSE](LICENSE).

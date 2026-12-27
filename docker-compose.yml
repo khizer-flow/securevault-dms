@@ -1,0 +1,15 @@
+services:
+  securevault:
+    build: .
+    container_name: securevault-dms
+    ports:
+      - "8000:8000"
+    environment:
+      - SECUREVAULT_DATA_DIR=/data
+      - SECUREVAULT_ADMIN_TOKEN=${SECUREVAULT_ADMIN_TOKEN:-SV-ADMIN-BOOTSTRAP-2026}
+    volumes:
+      - vault_data:/data
+    restart: unless-stopped
+
+volumes:
+  vault_data:

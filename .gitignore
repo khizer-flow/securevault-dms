@@ -1,37 +1,23 @@
-# Virtual environment
-.venv/
-venv/
-ENV/
-env/
-
-# Python cache
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
-*.so
+.venv/
+venv/
+.pytest_cache/
+
+# Runtime data & encrypted vault objects
+data/
+uploads/
+*.db
+*.db-wal
+*.db-shm
+
+# Personal study notes (never push to public repo)
+STUDY_GUIDE.md
+STUDY_GUIDE.docx
+*.docx
 
 # IDE
-.idea/
 .vscode/
-*.swp
-*.swo
-
-# Database files (contain sensitive data)
-*.db
-
-# Uploads directory (encrypted documents)
-uploads/
-
-# Output/test files
-*.txt
-!requirements.txt
-
-# Distribution / packaging
-dist/
-build/
-*.egg-info/
-
-# Local development
-.env
-.env.local
-*.log
+.idea/
+.DS_Store

@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SecureVault DMS v2.0 — Zero-Trust Cryptographic Research Platform</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="logo-dot"></div>
+      <div>
+        <h1>SecureVault DMS <span class="badge">v2.1 Post-Quantum</span></h1>
+        <p class="subtitle">X25519 + ML-KEM-768 (FIPS 203) · AES-256-GCM · WebCrypto E2EE · RFC 6962 Merkle · EVM Anchor · UEBA</p>
+      </div>
+    </div>
+    <div class="status-strip">
+      <div class="metric-pill"><span>Merkle Tree:</span> <strong id="hdr-tree-size">0</strong></div>
+      <div class="metric-pill"><span>Root:</span> <code id="hdr-root">—</code></div>
+      <div class="metric-pill"><span>Session:</span> <strong id="hdr-user">Locked</strong></div>
+    </div>
+  </header>
+
+  <nav class="tabs">
+    <button class="tab active" data-tab="vault">1. Zero-Trust Vault &amp; SSE</button>
+    <button class="tab" data-tab="ledger">2. Merkle Ledger &amp; EVM Anchor</button>
+    <button class="tab" data-tab="ml">3. Explainable ML UEBA</button>
+  </nav>
+
+  <main class="container">
+    <div id="toast" class="toast hidden"></div>
+
+    <!-- TAB 1: VAULT -->
+    <section id="tab-vault" class="tab-panel active">
+      <div class="grid-2">
+        <div class="card">
+          <h2>Zero-Trust Authentication (Argon2id + Wrapped Keys)</h2>
+          <p class="muted">Private RSA-2048 &amp; Ed25519 keys are wrapped with an Argon2id KEK in SQLite and unwrapped only in volatile RAM upon login.</p>
+          <div class="form-row">
+            <input id="auth-user" type="text" placeholder="Username (e.g. alice)" />
+            <input id="auth-pass" type="password" placeholder="Password (min 8 chars)" />
+          </div>
+          <div class="btn-row">
+            <button id="btn-register" class="btn secondary">Register</button>
+            <button id="btn-login" class="btn primary">Login &amp; Unwrap Keys</button>
+            <button id="btn-logout" class="btn ghost">Lock Session</button>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>Shamir's Secret Sharing (GF(2⁸) Threshold Recovery)</h2>
+          <p class="muted">Split your master recovery key into <em>k-of-n</em> information-theoretically secure shares.</p>
+          <div class="btn-row">
+            <button id="btn-shamir-split" class="btn secondary">Generate 2-of-3 Shares</button>
+            <button id="btn-shamir-verify" class="btn primary">Verify Reconstruction (2 Shares)</button>
+          </div>
+          <pre id="shamir-output" class="code-box">Authenticate first to generate threshold shares.</pre>
+        </div>
+      </div>
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>Upload &amp; Encrypt Document</h2>
+          <p class="muted">Server wraps DEKs with <strong>X25519 + ML-KEM-768 (Post-Quantum)</strong> + Ed25519. Enable WebCrypto below for true browser-side E2EE (plaintext never leaves your browser).</p>
+          <input id="upload-file" type="file" />
+          <input id="upload-tags" type="text" placeholder="Tags (comma-separated, e.g. thesis, confidential)" />
+          <div class="form-row" style="align-items:center;">
+            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.84rem;color:var(--accent);cursor:pointer;">
+              <input id="e2ee-toggle" type="checkbox" /> Browser-Side WebCrypto E2EE (Zero-Knowledge RAM)
+            </label>
+            <input id="e2ee-pass" type="password" placeholder="Client E2EE passphrase (never sent to server)" style="margin-bottom:0;" />
+          </div>
+          <button id="btn-upload" class="btn primary">Encrypt &amp; Upload</button>
+        </div>
+
+        <div class="card">
+          <h2>Privacy-Preserving Encrypted Search (SSE)</h2>
+          <p class="muted">Computes an opaque HMAC-SHA256 trapdoor client-side; the server matches tokens without seeing plaintext keywords.</p>
+          <div class="form-row">
+            <input id="sse-query" type="text" placeholder="Keyword (e.g. thesis)" />
+            <button id="btn-sse-search" class="btn primary">Search Blind Index</button>
+          </div>
+          <pre id="sse-output" class="code-box">Run a search to inspect the trapdoor &amp; matching encrypted records.</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Vault Documents (Multi-Recipient Envelopes &amp; Cryptographic Revocation)</h2>
+          <button id="btn-refresh-docs" class="btn ghost">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Filename</th>
+                <th>Version</th>
+                <th>Size</th>
+                <th>Access / Shares</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="docs-tbody">
+              <tr><td colspan="6" class="muted center">Login to view your encrypted documents.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 2: MERKLE LEDGER -->
+    <section id="tab-ledger" class="tab-panel">
+      <div class="grid-2">
+        <div class="card">
+          <h2>RFC 6962 Transparency Log Integrity</h2>
+          <p class="muted">Every event is hash-chained, Ed25519-signed, and committed to a domain-separated Merkle tree.</p>
+          <div class="btn-row">
+            <button id="btn-verify-ledger" class="btn primary">Verify Full Hash Chain &amp; Signatures</button>
+            <button id="btn-anchor-root" class="btn secondary">Anchor Root (AuditAnchor.sol)</button>
+          </div>
+          <pre id="ledger-verify-out" class="code-box">Click "Verify Full Hash Chain" to audit every entry &amp; anchor checkpoint.</pre>
+        </div>
+
+        <div class="card">
+          <h2>O(log N) Merkle Inclusion Proof Verifier</h2>
+          <p class="muted">Select any audit sequence # below to generate and independently verify its cryptographic audit path.</p>
+          <pre id="merkle-proof-out" class="code-box">Click "Proof" on any audit event row below.</pre>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Append-Only Signed Audit Ledger</h2>
+          <button id="btn-refresh-ledger" class="btn ghost">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Doc ID</th>
+                <th>Entry Hash</th>
+                <th>Proof</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TAB 3: EXPLAINABLE ML UEBA -->
+    <section id="tab-ml" class="tab-panel">
+      <div class="card">
+        <div class="card-header">
+          <div>
+            <h2>Ensemble UEBA Attack Simulation Benchmark</h2>
+            <p class="muted">Isolation Forest + Neural Bottleneck Autoencoder trained on benign telemetry and evaluated on 4 attack classes.</p>
+          </div>
+          <button id="btn-run-sim" class="btn primary">Run Live Simulation Benchmark</button>
+        </div>
+        <div id="ml-metrics" class="kpi-grid">
+          <div class="kpi"><span>Ensemble ROC-AUC</span><strong id="m-roc">—</strong></div>
+          <div class="kpi"><span>Ensemble PR-AUC</span><strong id="m-pr">—</strong></div>
+          <div class="kpi"><span>F1 Score</span><strong id="m-f1">—</strong></div>
+          <div class="kpi"><span>FPR @ 95% TPR</span><strong id="m-fpr">—</strong></div>
+        </div>
+        <pre id="ml-sim-details" class="code-box">Click "Run Live Simulation Benchmark" to evaluate ROC-AUC, PR-AUC, F1, and per-attack recall.</pre>
+      </div>
+
+      <div class="card">
+        <div class="card-header">
+          <h2>Live Security Alerts &amp; Feature Attributions</h2>
+          <button id="btn-refresh-alerts" class="btn ghost">Refresh</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Actor</th>
+                <th>Action</th>
+                <th>Risk Score</th>
+                <th>Severity</th>
+                <th>Policy Action</th>
+                <th>Top Behavioral Contributors (z-score)</th>
+              </tr>
+            </thead>
+            <tbody id="alerts-tbody">
+              <tr><td colspan="7" class="muted center">No anomalous events detected yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
