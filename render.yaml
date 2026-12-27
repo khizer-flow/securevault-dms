@@ -15,6 +15,6 @@ services:
       - key: SECUREVAULT_EVM_CHAIN_NAME
         value: BSC Testnet
       - key: SECUREVAULT_EVM_CONTRACT_ADDRESS
-        value: "0x1F845B26F26b8E97101394AB3650EAD1C8516Be9"
+        value: "0x3C6b51a1043A12c380dED7c1802c3Cd02Fb83B5F"
       - key: SECUREVAULT_EVM_PRIVATE_KEY
         sync: false
