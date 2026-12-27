@@ -8,6 +8,7 @@
 [![Solidity 0.8.20](https://img.shields.io/badge/EVM-AuditAnchor.sol%20(BSC%20Testnet)-818CF8)](https://testnet.bscscan.com/address/0x1F845B26F26b8E97101394AB3650EAD1C8516Be9)
 [![Tests](https://img.shields.io/badge/pytest-13%20security%20tests-34D399)](tests/)
 
+> **Live Demo:** [`https://aegisledger.onrender.com`](https://aegisledger.onrender.com/)  
 > **Live On-Chain Deployment (BNB Smart Chain Testnet):**  
 > Contract [`0x1F845B26F26b8E97101394AB3650EAD1C8516Be9`](https://testnet.bscscan.com/address/0x1F845B26F26b8E97101394AB3650EAD1C8516Be9) · Block `#150995007` · [View Deployment Tx on BscScan ↗](https://testnet.bscscan.com/tx/0xcdc6787e3a186f263e0bfe560aaaffce59dfaf51c00e3edd972e0d2cda07ccc6)
 
