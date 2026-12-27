@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
 from securevault.crypto.primitives import CryptoPrimitives
+from securevault.ledger.evm_anchor import EVMAnchorClient
 from securevault.ledger.merkle import ConsistencyProof, InclusionProof, MerkleTree
 
 
@@ -66,8 +67,9 @@ class AuditLedger:
 
     GENESIS_HASH = "0" * 64
 
-    def __init__(self, db):
+    def __init__(self, db, evm_client: Optional[EVMAnchorClient] = None):
         self.db = db
+        self.evm = evm_client if evm_client is not None else EVMAnchorClient()
         self._signing_priv_pem, self._signing_pub_pem = self._load_or_create_ledger_key()
 
     def _load_or_create_ledger_key(self):
@@ -232,53 +234,114 @@ class AuditLedger:
             "errors": errors,
         }
 
-    def anchor_current_root(self, chain_name: str = "evm-local-simulator") -> dict:
-        """Create a signed Merkle root checkpoint for on-chain AuditAnchor.sol submission."""
+    def anchor_current_root(self) -> dict:
+        """Anchor the current Merkle root onto the real deployed AuditAnchor.sol EVM contract."""
         tree = self.build_merkle_tree()
         if tree.size == 0:
             raise ValueError("Cannot anchor an empty audit ledger")
+
+        # Enforce strictly monotonic tree size before sending EVM tx
+        existing = self.list_anchors()
+        if existing and tree.size <= existing[0]["tree_size"]:
+            raise ValueError(
+                f"No new audit events since last on-chain anchor (tree size is still {tree.size})"
+            )
 
         root_hex = tree.root_hex()
         ts = round(time.time(), 6)
         anchor_msg = f"securevault:anchor:{tree.size}:{root_hex}:{ts}".encode("utf-8")
         sig_hex = CryptoPrimitives.sign_ed25519(anchor_msg, self._signing_priv_pem).hex()
-        # Deterministic simulated EVM tx hash (replaced by real tx_hash when broadcast via web3/Foundry)
-        tx_hash = "0x" + CryptoPrimitives.sha256_bytes(anchor_msg + bytes.fromhex(sig_hex))
+
+        # Execute real Solidity AuditAnchor.anchorRoot(treeSize, merkleRoot) on EVM
+        receipt = self.evm.anchor_root_onchain(tree.size, root_hex)
 
         cur = self.db.execute(
             """INSERT INTO anchor_batches
-               (tree_size, merkle_root, anchor_signature_hex, chain_name, tx_hash, anchored_at)
-               VALUES (?, ?, ?, ?, ?, ?)""",
-            (tree.size, root_hex, sig_hex, chain_name, tx_hash, ts),
+               (onchain_batch_id, tree_size, merkle_root, anchor_signature_hex,
+                chain_name, contract_address, tx_hash, block_number, gas_used, anchored_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                receipt["onchain_batch_id"],
+                tree.size,
+                root_hex,
+                sig_hex,
+                receipt["chain_name"],
+                receipt["contract_address"],
+                receipt["tx_hash"],
+                receipt["block_number"],
+                receipt["gas_used"],
+                ts,
+            ),
         )
         return {
             "batch_id": cur.lastrowid,
+            "onchain_batch_id": receipt["onchain_batch_id"],
             "tree_size": tree.size,
             "merkle_root": "0x" + root_hex,
             "anchor_signature_hex": sig_hex,
-            "chain_name": chain_name,
-            "tx_hash": tx_hash,
+            "chain_name": receipt["chain_name"],
+            "contract_address": receipt["contract_address"],
+            "tx_hash": receipt["tx_hash"],
+            "block_number": receipt["block_number"],
+            "gas_used": receipt["gas_used"],
+            "status": receipt["status"],
             "anchored_at": ts,
-            "solidity_calldata_args": {
-                "treeSize": tree.size,
-                "merkleRoot": "0x" + root_hex,
-            },
+        }
+
+    def verify_event_onchain(self, seq: int) -> dict:
+        """Generate an RFC 6962 inclusion proof for `seq` and verify it on-chain via AuditAnchor.sol."""
+        anchors = self.list_anchors()
+        # Find the earliest anchored batch that covers `seq` (tree_size > seq)
+        covering = [a for a in anchors if a["tree_size"] > seq]
+        if not covering:
+            return {
+                "seq": seq,
+                "anchored": False,
+                "onchain_verified": False,
+                "message": "Event has not been anchored on-chain yet. Click 'Anchor to EVM' first.",
+            }
+        # Pick the most recent batch covering this event (latest anchor on the active EVM)
+        batch = covering[0]
+        tree = self.build_merkle_tree()
+        proof = tree.get_inclusion_proof(seq, tree_size=batch["tree_size"])
+        offchain_ok = MerkleTree.verify_inclusion_proof(proof)
+        onchain_ok = self.evm.verify_inclusion_onchain(
+            onchain_batch_id=batch["onchain_batch_id"],
+            leaf_index=proof.leaf_index,
+            leaf_hash_hex=proof.leaf_hash,
+            audit_path_hex=proof.audit_path,
+        )
+        return {
+            "seq": seq,
+            "anchored": True,
+            "onchain_batch_id": batch["onchain_batch_id"],
+            "contract_address": batch["contract_address"],
+            "block_number": batch["block_number"],
+            "tx_hash": batch["tx_hash"],
+            "offchain_verified": offchain_ok,
+            "onchain_verified": onchain_ok,
+            "proof": proof.to_dict(),
         }
 
     def list_anchors(self) -> List[dict]:
         rows = self.db.fetch_all(
-            """SELECT id, tree_size, merkle_root, anchor_signature_hex, chain_name, tx_hash, anchored_at
+            """SELECT id, onchain_batch_id, tree_size, merkle_root, anchor_signature_hex,
+                      chain_name, contract_address, tx_hash, block_number, gas_used, anchored_at
                FROM anchor_batches ORDER BY id DESC"""
         )
         return [
             {
                 "batch_id": r[0],
-                "tree_size": r[1],
-                "merkle_root": r[2],
-                "anchor_signature_hex": r[3],
-                "chain_name": r[4],
-                "tx_hash": r[5],
-                "anchored_at": r[6],
+                "onchain_batch_id": r[1],
+                "tree_size": r[2],
+                "merkle_root": r[3],
+                "anchor_signature_hex": r[4],
+                "chain_name": r[5],
+                "contract_address": r[6],
+                "tx_hash": r[7],
+                "block_number": r[8],
+                "gas_used": r[9],
+                "anchored_at": r[10],
             }
             for r in rows
         ]

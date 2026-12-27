@@ -44,3 +44,36 @@ def test_audit_ledger_detects_database_tampering(tmp_path):
     report_tampered = ledger.verify_full_integrity()
     assert report_tampered["valid"] is False
     assert any("tampered" in e.lower() or "signature" in e.lower() or "consistency" in e.lower() for e in report_tampered["errors"])
+
+
+def test_real_evm_solidity_onchain_inclusion_verification(tmp_path):
+    """Deploys real compiled AuditAnchor.sol bytecode to py-evm, anchors a Merkle root,
+    and executes Solidity verifyInclusionProof() directly on the EVM."""
+    db = Database(tmp_path / "evm_test.db")
+    ledger = AuditLedger(db)
+
+    for i in range(9):
+        ledger.append_event(actor_id=1, actor_username="alice", action="upload", target_doc_id=i + 1)
+
+    anchor = ledger.anchor_current_root()
+    assert anchor["status"] == "CONFIRMED"
+    assert anchor["block_number"] >= 1
+    assert anchor["gas_used"] > 21000
+    assert anchor["contract_address"].startswith("0x")
+
+    # Verify every single anchored event directly inside AuditAnchor.sol on the EVM!
+    for seq in range(9):
+        res = ledger.verify_event_onchain(seq)
+        assert res["anchored"] is True
+        assert res["offchain_verified"] is True
+        assert res["onchain_verified"] is True
+
+    # Negative test: forged leaf hash MUST return False from AuditAnchor.sol on EVM
+    proof = ledger.get_inclusion_proof(3)
+    forged_leaf = "ff" * 32
+    assert ledger.evm.verify_inclusion_onchain(
+        onchain_batch_id=anchor["onchain_batch_id"],
+        leaf_index=proof.leaf_index,
+        leaf_hash_hex=forged_leaf,
+        audit_path_hex=proof.audit_path,
+    ) is False

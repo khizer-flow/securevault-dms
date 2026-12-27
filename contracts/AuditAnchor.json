@@ -1,0 +1,314 @@
+{
+  "contractName": "AuditAnchor",
+  "solcVersion": "0.8.20",
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "EmptyRoot",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "batchId",
+          "type": "uint256"
+        }
+      ],
+      "name": "InvalidBatchId",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "provided",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "previous",
+          "type": "uint256"
+        }
+      ],
+      "name": "NonMonotonicTreeSize",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "Unauthorized",
+      "type": "error"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "address",
+          "name": "publisher",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "bool",
+          "name": "authorized",
+          "type": "bool"
+        }
+      ],
+      "name": "PublisherUpdated",
+      "type": "event"
+    },
+    {
+      "anonymous": false,
+      "inputs": [
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "batchId",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "uint256",
+          "name": "treeSize",
+          "type": "uint256"
+        },
+        {
+          "indexed": true,
+          "internalType": "bytes32",
+          "name": "merkleRoot",
+          "type": "bytes32"
+        },
+        {
+          "indexed": false,
+          "internalType": "address",
+          "name": "publisher",
+          "type": "address"
+        },
+        {
+          "indexed": false,
+          "internalType": "uint256",
+          "name": "timestamp",
+          "type": "uint256"
+        }
+      ],
+      "name": "RootAnchored",
+      "type": "event"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "treeSize",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "merkleRoot",
+          "type": "bytes32"
+        }
+      ],
+      "name": "anchorRoot",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "batchId",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "name": "authorizedPublishers",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "name": "batches",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "treeSize",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "merkleRoot",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "uint256",
+          "name": "timestamp",
+          "type": "uint256"
+        },
+        {
+          "internalType": "address",
+          "name": "publisher",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "bytes",
+          "name": "rawPayload",
+          "type": "bytes"
+        }
+      ],
+      "name": "computeLeafHash",
+      "outputs": [
+        {
+          "internalType": "bytes32",
+          "name": "",
+          "type": "bytes32"
+        }
+      ],
+      "stateMutability": "pure",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "getBatchCount",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "getLatestBatch",
+      "outputs": [
+        {
+          "components": [
+            {
+              "internalType": "uint256",
+              "name": "treeSize",
+              "type": "uint256"
+            },
+            {
+              "internalType": "bytes32",
+              "name": "merkleRoot",
+              "type": "bytes32"
+            },
+            {
+              "internalType": "uint256",
+              "name": "timestamp",
+              "type": "uint256"
+            },
+            {
+              "internalType": "address",
+              "name": "publisher",
+              "type": "address"
+            }
+          ],
+          "internalType": "struct AuditAnchor.AnchorBatch",
+          "name": "",
+          "type": "tuple"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "publisher",
+          "type": "address"
+        },
+        {
+          "internalType": "bool",
+          "name": "authorized",
+          "type": "bool"
+        }
+      ],
+      "name": "setPublisher",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "batchId",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "leafIndex",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "leafHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32[]",
+          "name": "auditPath",
+          "type": "bytes32[]"
+        }
+      ],
+      "name": "verifyInclusionProof",
+      "outputs": [
+        {
+          "internalType": "bool",
+          "name": "",
+          "type": "bool"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    }
+  ],
+  "bytecode": "0x608060405234801561000f575f80fd5b505f80546001600160a01b0319163390811782558152600160208190526040909120805460ff19169091179055610af5806100495f395ff3fe608060405234801561000f575f80fd5b5060043610610090575f3560e01c806398b10c231161006357806398b10c231461010c578063a8fabfa51461012f578063b32c4d8d14610137578063b70d753d14610173578063f66ad7ea146101b7575f80fd5b8063618bb079146100945780637155d09d146100a957806373a931d4146100cf5780638da5cb5b146100e2575b5f80fd5b6100a76100a2366004610889565b6101d9565b005b6100bc6100b73660046108c2565b610260565b6040519081526020015b60405180910390f35b6100bc6100dd36600461092e565b6102dc565b5f546100f4906001600160a01b031681565b6040516001600160a01b0390911681526020016100c6565b61011f61011a36600461094e565b61050e565b60405190151581526020016100c6565b6002546100bc565b61014a6101453660046109d6565b610778565b604080519485526020850193909352918301526001600160a01b031660608201526080016100c6565b61017b6107b9565b6040516100c691908151815260208083015190820152604080830151908201526060918201516001600160a01b03169181019190915260800190565b61011f6101c53660046109ed565b60016020525f908152604090205460ff1681565b5f546001600160a01b03163314610202576040516282b42960e81b815260040160405180910390fd5b6001600160a01b0382165f81815260016020908152604091829020805460ff191685151590811790915591519182527fdfd87d205b27ab761c75f0d3d9fcc6f0a6c8aefb93971bf081775600091fc998910160405180910390a25050565b5f60025f60f81b848460405160200161027b93929190610a06565b60408051601f198184030181529082905261029591610a29565b602060405180830381855afa1580156102b0573d5f803e3d5ffd5b5050506040513d601f19601f820116820180604052508101906102d39190610a55565b90505b92915050565b335f9081526001602052604081205460ff1615801561030557505f546001600160a01b03163314155b15610322576040516282b42960e81b815260040160405180910390fd5b81610340576040516329e7276760e11b815260040160405180910390fd5b600254156103b157600280545f919061035b90600190610a80565b8154811061036b5761036b610a93565b905f5260205f2090600402015f015490508084116103ab5760405163057112ab60e01b815260048101859052602481018290526044015b60405180910390fd5b506103da565b825f036103da5760405163057112ab60e01b81525f6004820181905260248201526044016103a2565b5060028054604080516080810182528581526020808201868152428385018181523360608601818152600189018a555f9990995294517f405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5ace600489029081019190915592517f405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5acf840155517f405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5ad083015595517f405787fa12a823e0f2b7631cc41b3ba8828b3321ca811111fa75cd3aa3bb5ad190910180546001600160a01b0319166001600160a01b03909216919091179055825191825281019390935290918391859184917f4421cb84e6ba2919500dbf5c764fe324fdc6a300b9972a0cd1508e50f4b8d592910160405180910390a492915050565b6002545f90861061053557604051632e46319160e21b8152600481018790526024016103a2565b5f6002878154811061054957610549610a93565b5f9182526020918290206040805160808101825260049093029091018054808452600182015494840194909452600281015491830191909152600301546001600160a01b03166060820152915015806105a3575080518610155b156105b1575f91505061076f565b805186905f906105c390600190610a80565b9050865f5b8681101561075657825f036105e4575f9550505050505061076f565b5f8888838181106105f7576105f7610a93565b905060200201359050846001166001148061061157508385145b156106bc57604051600160f81b6020820152602181018290526041810184905260029060610160408051601f198184030181529082905261065191610a29565b602060405180830381855afa15801561066c573d5f803e3d5ffd5b5050506040513d601f19601f8201168201806040525081019061068f9190610a55565b92505b84158015906106a2575060018516155b156106b757600194851c949390931c92610692565b610738565b604051600160f81b6020820152602181018490526041810182905260029060610160408051601f19818403018152908290526106f791610a29565b602060405180830381855afa158015610712573d5f803e3d5ffd5b5050506040513d601f19601f820116820180604052508101906107359190610a55565b92505b50600193841c939290921c918061074e81610aa7565b9150506105c8565b50811580156107685750836020015181145b9450505050505b95945050505050565b60028181548110610787575f80fd5b5f918252602090912060049091020180546001820154600283015460039093015491935091906001600160a01b031684565b604080516080810182525f8082526020820181905291810182905260608101919091526002545f0361080057604051632e46319160e21b81525f60048201526024016103a2565b6002805461081090600190610a80565b8154811061082057610820610a93565b5f918252602091829020604080516080810182526004909302909101805483526001810154938301939093526002830154908201526003909101546001600160a01b03166060820152919050565b80356001600160a01b0381168114610884575f80fd5b919050565b5f806040838503121561089a575f80fd5b6108a38361086e565b9150602083013580151581146108b7575f80fd5b809150509250929050565b5f80602083850312156108d3575f80fd5b823567ffffffffffffffff808211156108ea575f80fd5b818501915085601f8301126108fd575f80fd5b81358181111561090b575f80fd5b86602082850101111561091c575f80fd5b60209290920196919550909350505050565b5f806040838503121561093f575f80fd5b50508035926020909101359150565b5f805f805f60808688031215610962575f80fd5b853594506020860135935060408601359250606086013567ffffffffffffffff8082111561098e575f80fd5b818801915088601f8301126109a1575f80fd5b8135818111156109af575f80fd5b8960208260051b85010111156109c3575f80fd5b9699959850939650602001949392505050565b5f602082840312156109e6575f80fd5b5035919050565b5f602082840312156109fd575f80fd5b6102d38261086e565b6001600160f81b031984168152818360018301375f910160010190815292915050565b5f82515f5b81811015610a485760208186018101518583015201610a2e565b505f920191825250919050565b5f60208284031215610a65575f80fd5b5051919050565b634e487b7160e01b5f52601160045260245ffd5b818103818111156102d6576102d6610a6c565b634e487b7160e01b5f52603260045260245ffd5b5f60018201610ab857610ab8610a6c565b506001019056fea26469706673582212208a5867b365b1205f9237ac9280db6ea54cc2e22a70eefc4065d7764f30e0db2f64736f6c63430008140033"
+}

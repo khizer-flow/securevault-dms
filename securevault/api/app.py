@@ -88,10 +88,11 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
         root_info = ledger.get_merkle_root()
         return {
             "status": "ok",
-            "version": "2.0.0",
+            "version": "2.1.0",
             "merkle_tree_size": root_info["tree_size"],
             "merkle_root": root_info["merkle_root"],
             "active_alerts": len(vault.list_alerts(limit=100)),
+            "evm": ledger.evm.get_status(),
         }
 
     # ------------------------------------------------------------------
@@ -246,6 +247,17 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
             }
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.get("/api/ledger/evm-status")
+    def evm_status():
+        return ledger.evm.get_status()
+
+    @app.get("/api/ledger/verify-onchain/{seq}")
+    def verify_onchain(seq: int):
+        try:
+            return ledger.verify_event_onchain(seq)
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/ledger/anchor")
     def anchor_root():

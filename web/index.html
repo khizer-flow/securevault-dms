@@ -3,201 +3,337 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SecureVault DMS v2.0 — Zero-Trust Cryptographic Research Platform</title>
+  <title>SecureVault — Zero-Trust Post-Quantum Document Vault</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
   <link rel="stylesheet" href="/static/styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo-dot"></div>
-      <div>
-        <h1>SecureVault DMS <span class="badge">v2.1 Post-Quantum</span></h1>
-        <p class="subtitle">X25519 + ML-KEM-768 (FIPS 203) · AES-256-GCM · WebCrypto E2EE · RFC 6962 Merkle · EVM Anchor · UEBA</p>
+  <div id="toast" class="toast hidden"></div>
+
+  <!-- =========================================================
+       VIEW 0: CLEAN AUTH GATE (Visible when signed out)
+  ========================================================== -->
+  <div id="auth-screen" class="auth-screen">
+    <div class="auth-glow"></div>
+    <div class="auth-card">
+      <div class="auth-brand">
+        <div class="brand-mark">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+            <rect x="3" y="11" width="18" height="11" rx="2" />
+            <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+          </svg>
+        </div>
+        <span>SecureVault</span>
+      </div>
+
+      <h1 id="auth-title">Unlock your vault</h1>
+      <p id="auth-subtitle" class="muted">Private keys are Argon2id-wrapped and decrypted only in volatile memory.</p>
+
+      <div class="segmented" role="tablist">
+        <button id="mode-login" class="seg-btn active" type="button">Sign In</button>
+        <button id="mode-register" class="seg-btn" type="button">Create Account</button>
+      </div>
+
+      <form id="auth-form" class="stack">
+        <div class="field">
+          <label for="auth-username">Username</label>
+          <input id="auth-username" type="text" placeholder="e.g. alice" autocomplete="username" required />
+        </div>
+        <div class="field">
+          <label for="auth-password">Master Password</label>
+          <input id="auth-password" type="password" placeholder="Minimum 8 characters" autocomplete="current-password" required />
+        </div>
+        <button id="auth-submit" type="submit" class="btn btn-primary btn-full">Sign In &amp; Unwrap Keys</button>
+      </form>
+
+      <div class="auth-footer">
+        <span class="dot-live"></span>
+        <span id="auth-evm-badge">Connecting to EVM...</span>
       </div>
     </div>
-    <div class="status-strip">
-      <div class="metric-pill"><span>Merkle Tree:</span> <strong id="hdr-tree-size">0</strong></div>
-      <div class="metric-pill"><span>Root:</span> <code id="hdr-root">—</code></div>
-      <div class="metric-pill"><span>Session:</span> <strong id="hdr-user">Locked</strong></div>
-    </div>
-  </header>
+  </div>
 
-  <nav class="tabs">
-    <button class="tab active" data-tab="vault">1. Zero-Trust Vault &amp; SSE</button>
-    <button class="tab" data-tab="ledger">2. Merkle Ledger &amp; EVM Anchor</button>
-    <button class="tab" data-tab="ml">3. Explainable ML UEBA</button>
-  </nav>
-
-  <main class="container">
-    <div id="toast" class="toast hidden"></div>
-
-    <!-- TAB 1: VAULT -->
-    <section id="tab-vault" class="tab-panel active">
-      <div class="grid-2">
-        <div class="card">
-          <h2>Zero-Trust Authentication (Argon2id + Wrapped Keys)</h2>
-          <p class="muted">Private RSA-2048 &amp; Ed25519 keys are wrapped with an Argon2id KEK in SQLite and unwrapped only in volatile RAM upon login.</p>
-          <div class="form-row">
-            <input id="auth-user" type="text" placeholder="Username (e.g. alice)" />
-            <input id="auth-pass" type="password" placeholder="Password (min 8 chars)" />
+  <!-- =========================================================
+       MAIN WORKSPACE (Visible when signed in)
+  ========================================================== -->
+  <div id="app-shell" class="app-shell hidden">
+    <aside class="sidebar">
+      <div class="sidebar-top">
+        <div class="sidebar-brand">
+          <div class="brand-mark sm">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <rect x="3" y="11" width="18" height="11" rx="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
           </div>
-          <div class="btn-row">
-            <button id="btn-register" class="btn secondary">Register</button>
-            <button id="btn-login" class="btn primary">Login &amp; Unwrap Keys</button>
-            <button id="btn-logout" class="btn ghost">Lock Session</button>
+          <div>
+            <div class="brand-name">SecureVault</div>
+            <div class="brand-sub">ML-KEM-768 · EVM</div>
           </div>
         </div>
 
-        <div class="card">
-          <h2>Shamir's Secret Sharing (GF(2⁸) Threshold Recovery)</h2>
-          <p class="muted">Split your master recovery key into <em>k-of-n</em> information-theoretically secure shares.</p>
-          <div class="btn-row">
-            <button id="btn-shamir-split" class="btn secondary">Generate 2-of-3 Shares</button>
-            <button id="btn-shamir-verify" class="btn primary">Verify Reconstruction (2 Shares)</button>
-          </div>
-          <pre id="shamir-output" class="code-box">Authenticate first to generate threshold shares.</pre>
-        </div>
+        <nav class="nav">
+          <button class="nav-item active" data-view="vault">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+            <span>Vault</span>
+          </button>
+          <button class="nav-item" data-view="ledger">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+            <span>Audit &amp; EVM</span>
+          </button>
+          <button class="nav-item" data-view="ml">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Threat Monitor</span>
+          </button>
+          <button class="nav-item" data-view="recovery">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+            <span>Key Recovery</span>
+          </button>
+        </nav>
       </div>
 
-      <div class="grid-2">
-        <div class="card">
-          <h2>Upload &amp; Encrypt Document</h2>
-          <p class="muted">Server wraps DEKs with <strong>X25519 + ML-KEM-768 (Post-Quantum)</strong> + Ed25519. Enable WebCrypto below for true browser-side E2EE (plaintext never leaves your browser).</p>
-          <input id="upload-file" type="file" />
-          <input id="upload-tags" type="text" placeholder="Tags (comma-separated, e.g. thesis, confidential)" />
-          <div class="form-row" style="align-items:center;">
-            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.84rem;color:var(--accent);cursor:pointer;">
-              <input id="e2ee-toggle" type="checkbox" /> Browser-Side WebCrypto E2EE (Zero-Knowledge RAM)
-            </label>
-            <input id="e2ee-pass" type="password" placeholder="Client E2EE passphrase (never sent to server)" style="margin-bottom:0;" />
-          </div>
-          <button id="btn-upload" class="btn primary">Encrypt &amp; Upload</button>
+      <div class="sidebar-bottom">
+        <div class="evm-mini">
+          <div class="evm-mini-row"><span class="dot-live"></span> <span id="sb-chain">Real EVM</span></div>
+          <code id="sb-contract">—</code>
         </div>
-
-        <div class="card">
-          <h2>Privacy-Preserving Encrypted Search (SSE)</h2>
-          <p class="muted">Computes an opaque HMAC-SHA256 trapdoor client-side; the server matches tokens without seeing plaintext keywords.</p>
-          <div class="form-row">
-            <input id="sse-query" type="text" placeholder="Keyword (e.g. thesis)" />
-            <button id="btn-sse-search" class="btn primary">Search Blind Index</button>
+        <div class="user-card">
+          <div class="avatar" id="sb-avatar">A</div>
+          <div class="user-meta">
+            <div id="sb-username" class="user-name">alice</div>
+            <div class="user-role">Keys Unlocked</div>
           </div>
-          <pre id="sse-output" class="code-box">Run a search to inspect the trapdoor &amp; matching encrypted records.</pre>
+          <button id="btn-signout" class="icon-btn" title="Lock & Sign Out">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
+          </button>
         </div>
       </div>
+    </aside>
 
-      <div class="card">
-        <div class="card-header">
-          <h2>Vault Documents (Multi-Recipient Envelopes &amp; Cryptographic Revocation)</h2>
-          <button id="btn-refresh-docs" class="btn ghost">Refresh</button>
+    <main class="workspace">
+      <!-- ==================== VIEW 1: VAULT ==================== -->
+      <section id="view-vault" class="view active">
+        <header class="view-header">
+          <div>
+            <h2>Encrypted Vault</h2>
+            <p class="muted">AES-256-GCM payloads wrapped with post-quantum X25519 + ML-KEM-768 envelopes.</p>
+          </div>
+          <button id="btn-open-upload" class="btn btn-primary">+ Upload Document</button>
+        </header>
+
+        <div class="toolbar">
+          <div class="search-box">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input id="sse-input" type="text" placeholder="Private blind-index search (HMAC-SHA256 trapdoor)..." />
+            <button id="btn-sse-clear" class="text-btn hidden">Clear</button>
+          </div>
+          <div id="sse-pill" class="pill hidden"></div>
         </div>
-        <div class="table-wrap">
-          <table>
+
+        <div class="panel">
+          <table class="clean-table">
             <thead>
               <tr>
-                <th>ID</th>
-                <th>Filename</th>
+                <th>Document</th>
                 <th>Version</th>
                 <th>Size</th>
-                <th>Access / Shares</th>
-                <th>Actions</th>
+                <th>Access</th>
+                <th class="right">Actions</th>
               </tr>
             </thead>
-            <tbody id="docs-tbody">
-              <tr><td colspan="6" class="muted center">Login to view your encrypted documents.</td></tr>
-            </tbody>
+            <tbody id="docs-body"></tbody>
           </table>
         </div>
-      </div>
-    </section>
+      </section>
 
-    <!-- TAB 2: MERKLE LEDGER -->
-    <section id="tab-ledger" class="tab-panel">
-      <div class="grid-2">
-        <div class="card">
-          <h2>RFC 6962 Transparency Log Integrity</h2>
-          <p class="muted">Every event is hash-chained, Ed25519-signed, and committed to a domain-separated Merkle tree.</p>
-          <div class="btn-row">
-            <button id="btn-verify-ledger" class="btn primary">Verify Full Hash Chain &amp; Signatures</button>
-            <button id="btn-anchor-root" class="btn secondary">Anchor Root (AuditAnchor.sol)</button>
-          </div>
-          <pre id="ledger-verify-out" class="code-box">Click "Verify Full Hash Chain" to audit every entry &amp; anchor checkpoint.</pre>
-        </div>
-
-        <div class="card">
-          <h2>O(log N) Merkle Inclusion Proof Verifier</h2>
-          <p class="muted">Select any audit sequence # below to generate and independently verify its cryptographic audit path.</p>
-          <pre id="merkle-proof-out" class="code-box">Click "Proof" on any audit event row below.</pre>
-        </div>
-      </div>
-
-      <div class="card">
-        <div class="card-header">
-          <h2>Append-Only Signed Audit Ledger</h2>
-          <button id="btn-refresh-ledger" class="btn ghost">Refresh</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Seq</th>
-                <th>Actor</th>
-                <th>Action</th>
-                <th>Doc ID</th>
-                <th>Entry Hash</th>
-                <th>Proof</th>
-              </tr>
-            </thead>
-            <tbody id="ledger-tbody"></tbody>
-          </table>
-        </div>
-      </div>
-    </section>
-
-    <!-- TAB 3: EXPLAINABLE ML UEBA -->
-    <section id="tab-ml" class="tab-panel">
-      <div class="card">
-        <div class="card-header">
+      <!-- ==================== VIEW 2: AUDIT & EVM ==================== -->
+      <section id="view-ledger" class="view">
+        <header class="view-header">
           <div>
-            <h2>Ensemble UEBA Attack Simulation Benchmark</h2>
-            <p class="muted">Isolation Forest + Neural Bottleneck Autoencoder trained on benign telemetry and evaluated on 4 attack classes.</p>
+            <h2>Verifiable Audit &amp; On-Chain EVM</h2>
+            <p class="muted">RFC 6962 Merkle transparency log anchored to live Solidity <code>AuditAnchor.sol</code>.</p>
           </div>
-          <button id="btn-run-sim" class="btn primary">Run Live Simulation Benchmark</button>
-        </div>
-        <div id="ml-metrics" class="kpi-grid">
-          <div class="kpi"><span>Ensemble ROC-AUC</span><strong id="m-roc">—</strong></div>
-          <div class="kpi"><span>Ensemble PR-AUC</span><strong id="m-pr">—</strong></div>
-          <div class="kpi"><span>F1 Score</span><strong id="m-f1">—</strong></div>
-          <div class="kpi"><span>FPR @ 95% TPR</span><strong id="m-fpr">—</strong></div>
-        </div>
-        <pre id="ml-sim-details" class="code-box">Click "Run Live Simulation Benchmark" to evaluate ROC-AUC, PR-AUC, F1, and per-attack recall.</pre>
-      </div>
+          <div class="actions-row">
+            <button id="btn-verify-chain" class="btn btn-secondary">Verify Integrity</button>
+            <button id="btn-anchor-evm" class="btn btn-primary">Anchor Root to EVM</button>
+          </div>
+        </header>
 
-      <div class="card">
-        <div class="card-header">
-          <h2>Live Security Alerts &amp; Feature Attributions</h2>
-          <button id="btn-refresh-alerts" class="btn ghost">Refresh</button>
+        <div class="stats-grid">
+          <div class="stat-card">
+            <span class="stat-label">Audit Entries</span>
+            <strong class="stat-val" id="st-entries">0</strong>
+            <span class="stat-sub" id="st-integrity">Ready to verify</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">On-Chain Batches</span>
+            <strong class="stat-val" id="st-batches">0</strong>
+            <span class="stat-sub" id="st-block">EVM Block #0</span>
+          </div>
+          <div class="stat-card">
+            <span class="stat-label">Current Merkle Root</span>
+            <code class="stat-code" id="st-root">—</code>
+            <span class="stat-sub" id="st-contract">Contract deployed</span>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Signed Audit Timeline</h3>
+            <span class="muted sm">Click any row to inspect &amp; verify its Merkle proof on-chain</span>
+          </div>
+          <table class="clean-table">
+            <thead>
+              <tr>
+                <th>Seq</th>
+                <th>Actor</th>
+                <th>Event</th>
+                <th>Entry Hash</th>
+                <th class="right">Verification</th>
+              </tr>
+            </thead>
+            <tbody id="ledger-body"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ==================== VIEW 3: THREAT MONITOR (AI) ==================== -->
+      <section id="view-ml" class="view">
+        <header class="view-header">
+          <div>
+            <h2>AI Threat Monitor (UEBA)</h2>
+            <p class="muted">Unsupervised Isolation Forest + Neural Autoencoder detecting insider anomalies in real time.</p>
+          </div>
+          <button id="btn-run-eval" class="btn btn-primary">Run 5-Attack Benchmark</button>
+        </header>
+
+        <div class="stats-grid cols-4">
+          <div class="stat-card"><span class="stat-label">Ensemble ROC-AUC</span><strong class="stat-val" id="ml-roc">—</strong></div>
+          <div class="stat-card"><span class="stat-label">Ensemble PR-AUC</span><strong class="stat-val" id="ml-pr">—</strong></div>
+          <div class="stat-card"><span class="stat-label">F1 Score</span><strong class="stat-val" id="ml-f1">—</strong></div>
+          <div class="stat-card"><span class="stat-label">FPR @ 95% TPR</span><strong class="stat-val" id="ml-fpr">—</strong></div>
+        </div>
+
+        <div id="ml-benchmark-panel" class="grid-2 hidden">
+          <div class="panel pad">
+            <h3>Detection Recall by Attack Class</h3>
+            <div id="attack-bars" class="bars-list"></div>
+          </div>
+          <div class="panel pad">
+            <h3>4-Model Ablation Study</h3>
+            <table class="clean-table compact">
+              <thead><tr><th>Model</th><th class="right">ROC-AUC</th><th class="right">PR-AUC</th></tr></thead>
+              <tbody id="ablation-body"></tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-header">
+            <h3>Live Behavioral Security Alerts</h3>
+            <span class="muted sm">Scored automatically on every vault action</span>
+          </div>
+          <table class="clean-table">
             <thead>
               <tr>
                 <th>Seq</th>
                 <th>Actor</th>
                 <th>Action</th>
-                <th>Risk Score</th>
-                <th>Severity</th>
-                <th>Policy Action</th>
-                <th>Top Behavioral Contributors (z-score)</th>
+                <th>Risk</th>
+                <th>Policy</th>
+                <th>Top Behavioral Drivers</th>
               </tr>
             </thead>
-            <tbody id="alerts-tbody">
-              <tr><td colspan="7" class="muted center">No anomalous events detected yet.</td></tr>
-            </tbody>
+            <tbody id="alerts-body"></tbody>
           </table>
         </div>
+      </section>
+
+      <!-- ==================== VIEW 4: KEY RECOVERY (SHAMIR) ==================== -->
+      <section id="view-recovery" class="view">
+        <header class="view-header">
+          <div>
+            <h2>Threshold Key Recovery</h2>
+            <p class="muted">Split your master recovery secret into 2-of-3 information-theoretically secure GF(2⁸) shares.</p>
+          </div>
+          <div class="actions-row">
+            <button id="btn-gen-shares" class="btn btn-primary">Generate 2-of-3 Shares</button>
+            <button id="btn-test-recover" class="btn btn-secondary hidden">Verify Reconstruction (2 Shares)</button>
+          </div>
+        </header>
+
+        <div id="shares-empty" class="panel pad empty-state">
+          <p>No recovery shares generated in this session yet.</p>
+          <p class="muted sm">Any 2 shares reconstruct your exact recovery key; 1 share alone reveals zero bits of information.</p>
+        </div>
+
+        <div id="shares-grid" class="shares-grid hidden"></div>
+      </section>
+    </main>
+  </div>
+
+  <!-- =========================================================
+       MODALS & SLIDE-OVER DRAWER
+  ========================================================== -->
+  <div id="upload-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <div class="modal-header">
+        <h3>Upload &amp; Encrypt Document</h3>
+        <button class="icon-btn" onclick="closeModal('upload-modal')">&times;</button>
       </div>
-    </section>
-  </main>
+      <div class="stack">
+        <label class="dropzone" for="modal-file">
+          <input id="modal-file" type="file" hidden />
+          <div id="dropzone-label">Click to choose a file</div>
+          <span class="muted sm">Encrypted with AES-256-GCM + X25519/ML-KEM-768</span>
+        </label>
+        <div class="field">
+          <label for="modal-tags">Searchable Tags (Blind-Indexed)</label>
+          <input id="modal-tags" type="text" placeholder="e.g. thesis, confidential, alberta" />
+        </div>
+        <div class="toggle-card">
+          <label class="toggle-row">
+            <input id="modal-e2ee" type="checkbox" />
+            <div>
+              <strong>Browser-Side WebCrypto E2EE</strong>
+              <div class="muted sm">Encrypts inside your browser before upload (server never sees plaintext).</div>
+            </div>
+          </label>
+          <input id="modal-e2ee-pass" type="password" class="hidden" placeholder="Client passphrase (never sent to server)" />
+        </div>
+        <button id="btn-confirm-upload" class="btn btn-primary btn-full">Encrypt &amp; Store</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="share-modal" class="modal-backdrop hidden">
+    <div class="modal sm">
+      <div class="modal-header">
+        <h3 id="share-modal-title">Share Document</h3>
+        <button class="icon-btn" onclick="closeModal('share-modal')">&times;</button>
+      </div>
+      <div class="stack">
+        <p id="share-modal-desc" class="muted sm"></p>
+        <div class="field">
+          <label for="share-username">Target Username</label>
+          <input id="share-username" type="text" placeholder="e.g. bob" />
+        </div>
+        <button id="btn-confirm-share" class="btn btn-primary btn-full">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="proof-drawer" class="drawer-backdrop hidden">
+    <div class="drawer">
+      <div class="modal-header">
+        <h3 id="drawer-title">Merkle Proof Inspector</h3>
+        <button class="icon-btn" onclick="closeDrawer()">&times;</button>
+      </div>
+      <div id="drawer-content" class="stack"></div>
+    </div>
+  </div>
 
   <script src="/static/app.js"></script>
 </body>

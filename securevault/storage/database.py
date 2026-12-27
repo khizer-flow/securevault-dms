@@ -102,11 +102,15 @@ class Database:
 
                 CREATE TABLE IF NOT EXISTS anchor_batches (
                     id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    onchain_batch_id INTEGER NOT NULL DEFAULT 0,
                     tree_size INTEGER NOT NULL,
                     merkle_root TEXT NOT NULL,
                     anchor_signature_hex TEXT NOT NULL,
                     chain_name TEXT NOT NULL,
+                    contract_address TEXT NOT NULL DEFAULT '',
                     tx_hash TEXT NOT NULL,
+                    block_number INTEGER NOT NULL DEFAULT 0,
+                    gas_used INTEGER NOT NULL DEFAULT 0,
                     anchored_at REAL NOT NULL
                 );
 
