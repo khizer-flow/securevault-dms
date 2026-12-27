@@ -10,10 +10,11 @@ services:
         generateValue: true
       - key: SECUREVAULT_JWT_SECRET
         generateValue: true
-      # Optional: Set these in Render Dashboard to anchor live on BSC Testnet (testnet.bscscan.com)
-      # - key: SECUREVAULT_EVM_RPC_URL
-      #   value: https://data-seed-prebsc-1-s1.binance.org:8545
-      # - key: SECUREVAULT_EVM_CONTRACT_ADDRESS
-      #   sync: false
-      # - key: SECUREVAULT_EVM_PRIVATE_KEY
-      #   sync: false
+      - key: SECUREVAULT_EVM_RPC_URL
+        value: https://data-seed-prebsc-1-s1.binance.org:8545
+      - key: SECUREVAULT_EVM_CHAIN_NAME
+        value: BSC Testnet
+      - key: SECUREVAULT_EVM_CONTRACT_ADDRESS
+        value: "0x1F845B26F26b8E97101394AB3650EAD1C8516Be9"
+      - key: SECUREVAULT_EVM_PRIVATE_KEY
+        sync: false

@@ -5,8 +5,11 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Post-Quantum](https://img.shields.io/badge/PQC-X25519%20%2B%20ML--KEM--768%20(FIPS%20203)-a855f7)](securevault/crypto/pqc_hybrid.py)
 [![AES-256-GCM](https://img.shields.io/badge/AEAD-zlib%20%2B%20AES--256--GCM-00D084)](https://cryptography.io/)
-[![Solidity 0.8.20](https://img.shields.io/badge/EVM-AuditAnchor.sol%20(Live%20py--evm)-818CF8)](contracts/AuditAnchor.sol)
+[![Solidity 0.8.20](https://img.shields.io/badge/EVM-AuditAnchor.sol%20(BSC%20Testnet)-818CF8)](https://testnet.bscscan.com/address/0x1F845B26F26b8E97101394AB3650EAD1C8516Be9)
 [![Tests](https://img.shields.io/badge/pytest-13%20security%20tests-34D399)](tests/)
+
+> **Live On-Chain Deployment (BNB Smart Chain Testnet):**  
+> Contract [`0x1F845B26F26b8E97101394AB3650EAD1C8516Be9`](https://testnet.bscscan.com/address/0x1F845B26F26b8E97101394AB3650EAD1C8516Be9) · Block `#150995007` · [View Deployment Tx on BscScan ↗](https://testnet.bscscan.com/tx/0xcdc6787e3a186f263e0bfe560aaaffce59dfaf51c00e3edd972e0d2cda07ccc6)
 
 ---
 
