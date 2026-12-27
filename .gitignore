@@ -12,9 +12,10 @@ uploads/
 *.db-wal
 *.db-shm
 
-# Personal study notes (never push to public repo)
+# Personal study & product notes (never push to public repo)
 STUDY_GUIDE.md
 STUDY_GUIDE.docx
+PRODUCT_ROADMAP.md
 *.docx
 .vercel/
 
