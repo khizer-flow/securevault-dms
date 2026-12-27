@@ -1,12 +1,12 @@
-# SecureVault DMS v2.1 (Post-Quantum Edition)
+# AegisLedger (formerly SecureVault DMS)
 
-**A Zero-Trust Post-Quantum Cryptographic Document Management System with Browser-Side WebCrypto E2EE, RFC 6962 Merkle Transparency Logging, EVM Root Anchoring, and Explainable ML Insider-Threat Detection**
+**A Zero-Trust Post-Quantum Document Vault with Compress-then-Encrypt AEAD, Browser-Side WebCrypto E2EE, Live EVM Merkle Anchoring, and Explainable ML Insider-Threat Detection**
 
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10+-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![Post-Quantum](https://img.shields.io/badge/PQC-X25519%20%2B%20ML--KEM--768%20(FIPS%20203)-a855f7)](securevault/crypto/pqc_hybrid.py)
-[![AES-256-GCM](https://img.shields.io/badge/AEAD-AES--256--GCM-00D084)](https://cryptography.io/)
-[![Solidity 0.8.20](https://img.shields.io/badge/EVM-AuditAnchor.sol-818CF8)](contracts/AuditAnchor.sol)
-[![Tests](https://img.shields.io/badge/pytest-12%20security%20tests-34D399)](tests/)
+[![AES-256-GCM](https://img.shields.io/badge/AEAD-zlib%20%2B%20AES--256--GCM-00D084)](https://cryptography.io/)
+[![Solidity 0.8.20](https://img.shields.io/badge/EVM-AuditAnchor.sol%20(Live%20py--evm)-818CF8)](contracts/AuditAnchor.sol)
+[![Tests](https://img.shields.io/badge/pytest-13%20security%20tests-34D399)](tests/)
 
 ---
 
@@ -50,7 +50,7 @@ Originally developed as a basic coursework CLI prototype, v2.0 redesigns the sys
 | Dimension | v1.0 (Initial Class Prototype) | v2.0 (Research-Grade Architecture) |
 |---|---|---|
 | **Password Storage** | Unsalted `SHA-256` | **Argon2id** (`t=2, m=64 MiB, p=2`, 128-bit random salt) |
-| **Symmetric Encryption** | Unauthenticated `AES-256-CBC` (malleable) | **AES-256-GCM (AEAD)** with metadata-bound AAD (`doc_uuid\|owner\|version`) |
+| **Symmetric Encryption** | Unauthenticated `AES-256-CBC` (malleable) | **Compress-then-Encrypt (`zlib` → `AES-256-GCM`)** with metadata-bound AAD |
 | **Private Key Custody** | Plaintext PEM stored directly in SQLite | **Password-wrapped via Argon2id KEK + AES-GCM**; unwrapped in volatile RAM only |
 | **Multi-User Sharing** | Overwrote `documents.encrypted_key` (locked owner out) | **Post-Quantum Hybrid `X25519 + ML-KEM-768` (FIPS 203)** per-recipient envelopes |
 | **Client-Side E2EE** | None | **Browser WebCrypto API** (`PBKDF2-SHA256` + `AES-256-GCM`) zero-knowledge mode |

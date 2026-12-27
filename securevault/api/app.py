@@ -54,9 +54,9 @@ class ShamirVerifyRequest(BaseModel):
 
 def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_DIR) -> FastAPI:
     app = FastAPI(
-        title="SecureVault DMS v2.0",
-        description="Zero-Trust Cryptographic DMS with RFC 6962 Merkle Audit Ledger, EVM Anchoring & Explainable UEBA Anomaly Detection",
-        version="2.0.0",
+        title="AegisLedger",
+        description="Zero-Trust Post-Quantum Document Vault with RFC 6962 Merkle Ledger, Live EVM Anchoring & Explainable UEBA",
+        version="2.2.0",
     )
 
     db = Database(db_path)
@@ -148,11 +148,12 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
     async def upload_document(
         file: UploadFile = File(...),
         tags: str = Form(default=""),
+        compress: bool = Form(default=True),
         session: UnlockedUserSession = Depends(require_session),
     ):
         content = await file.read()
         tag_list = [t.strip() for t in tags.split(",") if t.strip()]
-        return vault.upload_document(session, file.filename or "document.bin", content, tags=tag_list)
+        return vault.upload_document(session, file.filename or "document.bin", content, tags=tag_list, compress=compress)
 
     @app.get("/api/documents")
     def list_documents(session: UnlockedUserSession = Depends(require_session)):

@@ -3,7 +3,8 @@ const state = {
   username: null,
   authMode: "login",
   shares: [],
-  shareAction: null, // { type: 'share'|'revoke', docId }
+  shareAction: null,
+  explorerBaseUrl: "",
 };
 
 function toast(msg, isErr = false) {
@@ -123,6 +124,7 @@ document.querySelectorAll(".nav-item").forEach((btn) => {
 async function refreshHealth() {
   try {
     const h = await (await api("/api/health")).json();
+    state.explorerBaseUrl = h.evm.explorer_base_url || "";
     const shortAddr = h.evm.contract_address.slice(0, 10) + "…" + h.evm.contract_address.slice(-6);
     document.getElementById("auth-evm-badge").textContent = `Live EVM · AuditAnchor ${shortAddr}`;
     document.getElementById("sb-chain").textContent = h.evm.chain_name;
@@ -168,6 +170,11 @@ function renderDocRows(items, tbody, emptyMsg) {
   }
   tbody.innerHTML = items.map((d) => {
     const isZk = d.filename.endsWith(".zk.enc");
+    let sizeHtml = `<span class="muted">${fmtSize(d.size_bytes)}</span>`;
+    if (d.is_compressed && d.compressed_size_bytes && d.compressed_size_bytes < d.size_bytes) {
+      const pct = Math.round((1 - d.compressed_size_bytes / d.size_bytes) * 100);
+      sizeHtml = `<span>${fmtSize(d.compressed_size_bytes)}</span> <span class="tag green" title="Original: ${fmtSize(d.size_bytes)}">-${pct}% zlib</span>`;
+    }
     return `<tr>
       <td>
         <div class="doc-title">
@@ -176,7 +183,7 @@ function renderDocRows(items, tbody, emptyMsg) {
         </div>
       </td>
       <td><span class="tag">v${d.version}</span></td>
-      <td class="muted">${fmtSize(d.size_bytes)}</td>
+      <td>${sizeHtml}</td>
       <td class="muted">${d.isOwner ? `Owner${d.shared_with_count ? ` · ${d.shared_with_count} shared` : ""}` : `Shared by ${d.owner_username}`}</td>
       <td class="right">
         <button class="btn btn-ghost-sm" onclick="downloadDoc(${d.id}, '${d.filename.replace(/'/g, "\\'")}')">Download</button>
@@ -245,12 +252,14 @@ document.getElementById("btn-confirm-upload").onclick = async () => {
       fd.append("file", file);
     }
     fd.append("tags", document.getElementById("modal-tags").value);
-    await api("/api/documents/upload", { method: "POST", body: fd });
+    fd.append("compress", document.getElementById("modal-compress").checked ? "true" : "false");
+    const uploaded = await (await api("/api/documents/upload", { method: "POST", body: fd })).json();
     closeModal("upload-modal");
     fileEl.value = "";
     document.getElementById("dropzone-label").textContent = "Click to choose a file";
     document.getElementById("modal-tags").value = "";
-    toast("Document encrypted & stored.");
+    const compMsg = uploaded.is_compressed ? ` (zlib -${uploaded.compression_savings_pct}%)` : "";
+    toast(`Document encrypted & stored${compMsg}.`);
     refreshDocs(); refreshHealth();
   } catch (e) { toast(e.message, true); }
 };
@@ -358,6 +367,7 @@ window.inspectProof = async (seq) => {
           <div class="kv"><span>Contract</span><code>${on.contract_address}</code></div>
           <div class="kv"><span>EVM Block</span><code>#${on.block_number}</code></div>
           <div class="kv"><span>Tx Hash</span><code>${on.tx_hash.slice(0, 22)}…</code></div>
+          ${state.explorerBaseUrl ? `<a class="btn btn-secondary btn-full" href="${state.explorerBaseUrl}/tx/${on.tx_hash}" target="_blank" rel="noopener">View Transaction on Explorer ↗</a>` : `<span class="muted sm">Running on local py-evm. Deploy via <code>contracts/deploy_testnet.py</code> for live BscScan/Etherscan links.</span>`}
         ` : `<p class="muted sm">Click <strong>Anchor Root to EVM</strong> to commit this event's Merkle root to Solidity and verify on-chain.</p>`}
       </div>
       <div class="kv-box">

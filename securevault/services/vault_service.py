@@ -14,6 +14,7 @@ from __future__ import annotations
 import json
 import os
 import uuid
+import zlib
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Tuple
 
@@ -42,8 +43,8 @@ class VaultService:
         self.detector.fit_events(sim.generate_benign_events(n_events=400, n_users=10))
 
     @staticmethod
-    def _build_aad(doc_uuid: str, owner_id: int, version: int) -> bytes:
-        return f"sv:v2:{doc_uuid}:{owner_id}:{version}".encode("utf-8")
+    def _build_aad(doc_uuid: str, owner_id: int, version: int, is_compressed: bool = False) -> bytes:
+        return f"al:v2:{doc_uuid}:{owner_id}:{version}:z{int(is_compressed)}".encode("utf-8")
 
     @staticmethod
     def _build_sig_message(doc_uuid: str, version: int, sha256_plaintext: str) -> bytes:
@@ -107,41 +108,60 @@ class VaultService:
         filename: str,
         content: bytes,
         tags: Iterable[str] = (),
+        compress: bool = True,
     ) -> dict:
-        """Encrypt document with AES-256-GCM + AAD, sign with Ed25519, index with SSE."""
+        """Compress-then-Encrypt (zlib -> AES-256-GCM + AAD), wrap DEK with X25519+ML-KEM-768,
+        sign original plaintext with Ed25519, and build HMAC-SHA256 SSE blind index."""
         safe_name = os.path.basename(filename).strip() or "unnamed.bin"
         doc_uuid = str(uuid.uuid4())
         version = 1
 
-        # 1. Compute plaintext hash & Ed25519 non-repudiation signature
+        # 1. Compute original plaintext hash & Ed25519 non-repudiation signature
         plaintext_hash = CryptoPrimitives.sha256_bytes(content)
         sig_bytes = CryptoPrimitives.sign_ed25519(
             self._build_sig_message(doc_uuid, version, plaintext_hash),
             session.ed25519_private_pem,
         )
 
-        # 2. Envelope encrypt with fresh 256-bit DEK + metadata-bound AAD
+        # 2. Optional Compress-then-Encrypt (only keep compressed if it actually reduces size)
+        is_compressed = False
+        payload_to_encrypt = content
+        if compress and len(content) > 0:
+            candidate = zlib.compress(content, level=6)
+            if len(candidate) < len(content):
+                payload_to_encrypt = candidate
+                is_compressed = True
+        compressed_size = len(payload_to_encrypt)
+        savings_pct = (
+            round((1.0 - compressed_size / len(content)) * 100.0, 1)
+            if (is_compressed and len(content) > 0)
+            else 0.0
+        )
+
+        # 3. Envelope encrypt with fresh 256-bit DEK + metadata-bound AAD
         #    Wrap DEK using Post-Quantum Hybrid KEM (X25519 + NIST FIPS 203 ML-KEM-768)
         dek = CryptoPrimitives.generate_dek()
-        aad = self._build_aad(doc_uuid, session.user_id, version)
-        blob = CryptoPrimitives.encrypt_aead(content, dek, aad=aad)
+        aad = self._build_aad(doc_uuid, session.user_id, version, is_compressed=is_compressed)
+        blob = CryptoPrimitives.encrypt_aead(payload_to_encrypt, dek, aad=aad)
         wrapped_dek_envelope = PostQuantumHybridKEM.wrap_dek(dek, session.pqc_public_key)
 
-        # 3. Persist opaque ciphertext under UUID filename (zero path traversal)
+        # 4. Persist opaque ciphertext under UUID filename (zero path traversal)
         storage_path = self.storage_dir / f"{doc_uuid}.svenc"
         storage_path.write_bytes(blob.serialize())
 
-        # 4. Store metadata + owner's Post-Quantum Hybrid DEK envelope
+        # 5. Store metadata + owner's Post-Quantum Hybrid DEK envelope
         cur = self.db.execute(
             """INSERT INTO documents
-               (doc_uuid, filename, storage_path, size_bytes, sha256_plaintext,
-                owner_id, version, signature_hex)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
+               (doc_uuid, filename, storage_path, size_bytes, compressed_size_bytes,
+                is_compressed, sha256_plaintext, owner_id, version, signature_hex)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 doc_uuid,
                 safe_name,
                 str(storage_path),
                 len(content),
+                compressed_size,
+                int(is_compressed),
                 plaintext_hash,
                 session.user_id,
                 version,
@@ -157,7 +177,7 @@ class VaultService:
             (doc_id, session.user_id, wrapped_dek_envelope, "X25519+ML-KEM-768", session.user_id),
         )
 
-        # 5. Build client-side SSE blind index (server only sees opaque HMAC tokens)
+        # 6. Build client-side SSE blind index (server only sees opaque HMAC tokens)
         blind_tokens = SearchableEncryption.build_blind_index(
             session.sse_key, safe_name, tags=tags, text_preview=content
         )
@@ -172,7 +192,13 @@ class VaultService:
             session.username,
             "upload",
             doc_id=doc_id,
-            metadata={"doc_uuid": doc_uuid, "size_bytes": len(content), "sse_tokens": len(blind_tokens)},
+            metadata={
+                "doc_uuid": doc_uuid,
+                "size_bytes": len(content),
+                "compressed_size_bytes": compressed_size,
+                "is_compressed": is_compressed,
+                "sse_tokens": len(blind_tokens),
+            },
         )
 
         return {
@@ -180,6 +206,9 @@ class VaultService:
             "doc_uuid": doc_uuid,
             "filename": safe_name,
             "size_bytes": len(content),
+            "compressed_size_bytes": compressed_size,
+            "is_compressed": is_compressed,
+            "compression_savings_pct": savings_pct,
             "version": version,
             "sha256_plaintext": plaintext_hash,
             "signature_hex": sig_bytes.hex(),
@@ -192,8 +221,8 @@ class VaultService:
         """Unwrap user's DEK envelope, decrypt AEAD with AAD, verify Ed25519 signature & hash."""
         row = self.db.fetch_one(
             """SELECT d.id, d.doc_uuid, d.filename, d.storage_path, d.size_bytes,
-                      d.sha256_plaintext, d.owner_id, d.version, d.signature_hex,
-                      e.wrapped_dek_hex, u.ed25519_public_key
+                      d.is_compressed, d.sha256_plaintext, d.owner_id, d.version,
+                      d.signature_hex, e.wrapped_dek_hex, u.ed25519_public_key
                FROM documents d
                JOIN document_envelopes e ON d.id = e.document_id AND e.user_id = ?
                JOIN users u ON d.owner_id = u.id
@@ -204,7 +233,7 @@ class VaultService:
             raise PermissionError("Document not found or access denied")
 
         (
-            _, doc_uuid, filename, storage_path, size_bytes,
+            _, doc_uuid, filename, storage_path, size_bytes, is_compressed,
             expected_hash, owner_id, version, sig_hex, wrapped_dek_hex, owner_ed_pub
         ) = row
 
@@ -214,8 +243,9 @@ class VaultService:
         # 2. Decrypt AES-256-GCM with metadata-bound AAD (raises InvalidTag on any tamper!)
         raw_blob = Path(storage_path).read_bytes()
         blob = EncryptedBlob.deserialize(raw_blob)
-        aad = self._build_aad(doc_uuid, owner_id, version)
-        plaintext = CryptoPrimitives.decrypt_aead(blob, dek, aad=aad)
+        aad = self._build_aad(doc_uuid, owner_id, version, is_compressed=bool(is_compressed))
+        decrypted_payload = CryptoPrimitives.decrypt_aead(blob, dek, aad=aad)
+        plaintext = zlib.decompress(decrypted_payload) if is_compressed else decrypted_payload
 
         # 3. Verify plaintext SHA-256 & owner's Ed25519 non-repudiation signature
         actual_hash = CryptoPrimitives.sha256_bytes(plaintext)
@@ -311,7 +341,7 @@ class VaultService:
         """Cryptographic Revocation: rotate DEK, re-encrypt ciphertext under new version+AAD,
         and re-wrap the new DEK only for remaining authorized users (forward secrecy)."""
         doc = self.db.fetch_one(
-            """SELECT d.id, d.doc_uuid, d.storage_path, d.sha256_plaintext,
+            """SELECT d.id, d.doc_uuid, d.storage_path, d.is_compressed, d.sha256_plaintext,
                       d.owner_id, d.version, e.wrapped_dek_hex
                FROM documents d
                JOIN document_envelopes e ON d.id = e.document_id AND e.user_id = d.owner_id
@@ -331,20 +361,20 @@ class VaultService:
         if target_id == session.user_id:
             raise ValueError("Owner cannot revoke their own access")
 
-        _, doc_uuid, storage_path, expected_hash, owner_id, old_version, owner_wrapped_hex = doc
+        _, doc_uuid, storage_path, is_compressed, expected_hash, owner_id, old_version, owner_wrapped_hex = doc
 
         # 1. Decrypt current ciphertext with old DEK (unwrapped via PQC Hybrid KEM)
         old_dek = PostQuantumHybridKEM.unwrap_dek(owner_wrapped_hex, session.pqc_private_key)
         old_blob = EncryptedBlob.deserialize(Path(storage_path).read_bytes())
-        plaintext = CryptoPrimitives.decrypt_aead(
-            old_blob, old_dek, aad=self._build_aad(doc_uuid, owner_id, old_version)
+        stored_payload = CryptoPrimitives.decrypt_aead(
+            old_blob, old_dek, aad=self._build_aad(doc_uuid, owner_id, old_version, is_compressed=bool(is_compressed))
         )
 
         # 2. Generate brand new DEK, increment version, re-encrypt & re-sign
         new_version = old_version + 1
         new_dek = CryptoPrimitives.generate_dek()
-        new_aad = self._build_aad(doc_uuid, owner_id, new_version)
-        new_blob = CryptoPrimitives.encrypt_aead(plaintext, new_dek, aad=new_aad)
+        new_aad = self._build_aad(doc_uuid, owner_id, new_version, is_compressed=bool(is_compressed))
+        new_blob = CryptoPrimitives.encrypt_aead(stored_payload, new_dek, aad=new_aad)
         new_sig = CryptoPrimitives.sign_ed25519(
             self._build_sig_message(doc_uuid, new_version, expected_hash),
             session.ed25519_private_pem,
@@ -428,13 +458,15 @@ class VaultService:
 
     def list_documents(self, session: UnlockedUserSession) -> dict:
         owned_rows = self.db.fetch_all(
-            """SELECT d.id, d.doc_uuid, d.filename, d.size_bytes, d.version, d.uploaded_at,
+            """SELECT d.id, d.doc_uuid, d.filename, d.size_bytes, d.compressed_size_bytes,
+                      d.is_compressed, d.version, d.uploaded_at,
                       (SELECT COUNT(*) FROM document_envelopes e WHERE e.document_id = d.id) - 1 AS share_count
                FROM documents d WHERE d.owner_id = ? ORDER BY d.uploaded_at DESC""",
             (session.user_id,),
         )
         shared_rows = self.db.fetch_all(
-            """SELECT d.id, d.doc_uuid, d.filename, d.size_bytes, d.version, d.uploaded_at, u.username
+            """SELECT d.id, d.doc_uuid, d.filename, d.size_bytes, d.compressed_size_bytes,
+                      d.is_compressed, d.version, d.uploaded_at, u.username
                FROM document_envelopes e
                JOIN documents d ON e.document_id = d.id
                JOIN users u ON d.owner_id = u.id
@@ -449,9 +481,11 @@ class VaultService:
                     "doc_uuid": r[1],
                     "filename": r[2],
                     "size_bytes": r[3],
-                    "version": r[4],
-                    "uploaded_at": r[5],
-                    "shared_with_count": max(0, r[6]),
+                    "compressed_size_bytes": r[4],
+                    "is_compressed": bool(r[5]),
+                    "version": r[6],
+                    "uploaded_at": r[7],
+                    "shared_with_count": max(0, r[8]),
                 }
                 for r in owned_rows
             ],
@@ -461,9 +495,11 @@ class VaultService:
                     "doc_uuid": r[1],
                     "filename": r[2],
                     "size_bytes": r[3],
-                    "version": r[4],
-                    "uploaded_at": r[5],
-                    "owner_username": r[6],
+                    "compressed_size_bytes": r[4],
+                    "is_compressed": bool(r[5]),
+                    "version": r[6],
+                    "uploaded_at": r[7],
+                    "owner_username": r[8],
                 }
                 for r in shared_rows
             ],

@@ -27,16 +27,20 @@ def test_e2e_zero_trust_vault_sharing_revocation_and_sse(tmp_path):
     h_bob = {"Authorization": f"Bearer {tok_bob}"}
     h_charlie = {"Authorization": f"Bearer {tok_charlie}"}
 
-    # 3. Alice uploads an encrypted document with tags
-    secret_payload = b"Zero-trust thesis proposal for University of Alberta."
+    # 3. Alice uploads an encrypted document with tags (compressible text -> tests zlib Compress-then-Encrypt)
+    secret_payload = (b"Zero-trust thesis proposal for University of Alberta. " * 25)
     r_up = client.post(
         "/api/documents/upload",
         headers=h_alice,
         files={"file": ("thesis_proposal.txt", secret_payload, "text/plain")},
-        data={"tags": "alberta, cryptography"},
+        data={"tags": "alberta, cryptography", "compress": "true"},
     )
     assert r_up.status_code == 200
-    doc_id = r_up.json()["id"]
+    up_json = r_up.json()
+    doc_id = up_json["id"]
+    assert up_json["is_compressed"] is True
+    assert up_json["compressed_size_bytes"] < up_json["size_bytes"]
+    assert up_json["compression_savings_pct"] > 50.0
 
     # 4. SSE blind-index search finds the document without plaintext keyword storage
     r_search = client.get("/api/documents/search?q=alberta", headers=h_alice)

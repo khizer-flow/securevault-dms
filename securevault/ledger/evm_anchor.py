@@ -63,6 +63,19 @@ class EVMAnchorClient:
             self.contract_address, self.deploy_tx_hash, self.deploy_block = self._deploy_contract()
             self.contract = self.w3.eth.contract(address=self.contract_address, abi=self.abi)
 
+        self.explorer_base_url = os.getenv("SECUREVAULT_EVM_EXPLORER_URL", "").rstrip("/")
+        if not self.explorer_base_url and rpc_url:
+            try:
+                cid = int(self.w3.eth.chain_id)
+                self.explorer_base_url = {
+                    97: "https://testnet.bscscan.com",
+                    56: "https://bscscan.com",
+                    11155111: "https://sepolia.etherscan.io",
+                    1: "https://etherscan.io",
+                }.get(cid, "")
+            except Exception:
+                pass
+
     def _deploy_contract(self) -> tuple[str, str, int]:
         factory = self.w3.eth.contract(abi=self.abi, bytecode=self.bytecode)
         tx_hash = factory.constructor().transact({"from": self.account})
@@ -81,6 +94,12 @@ class EVMAnchorClient:
             "publisher_address": self.account,
             "latest_block": int(self.w3.eth.block_number),
             "onchain_batch_count": int(self.contract.functions.getBatchCount().call()),
+            "explorer_base_url": self.explorer_base_url,
+            "explorer_contract_url": (
+                f"{self.explorer_base_url}/address/{self.contract_address}"
+                if self.explorer_base_url
+                else None
+            ),
         }
 
     def anchor_root_onchain(self, tree_size: int, merkle_root_hex: str) -> dict:

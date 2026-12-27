@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SecureVault — Zero-Trust Post-Quantum Document Vault</title>
+  <title>AegisLedger — Zero-Trust Post-Quantum Document Vault</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
@@ -25,7 +25,7 @@
             <path d="M7 11V7a5 5 0 0 1 10 0v4" />
           </svg>
         </div>
-        <span>SecureVault</span>
+        <span>AegisLedger</span>
       </div>
 
       <h1 id="auth-title">Unlock your vault</h1>
@@ -69,7 +69,7 @@
             </svg>
           </div>
           <div>
-            <div class="brand-name">SecureVault</div>
+            <div class="brand-name">AegisLedger</div>
             <div class="brand-sub">ML-KEM-768 · EVM</div>
           </div>
         </div>
@@ -292,6 +292,15 @@
         <div class="field">
           <label for="modal-tags">Searchable Tags (Blind-Indexed)</label>
           <input id="modal-tags" type="text" placeholder="e.g. thesis, confidential, alberta" />
+        </div>
+        <div class="toggle-card">
+          <label class="toggle-row">
+            <input id="modal-compress" type="checkbox" checked />
+            <div>
+              <strong>Compress-then-Encrypt (zlib)</strong>
+              <div class="muted sm">Compresses standalone files prior to AES-256-GCM encryption to cut storage &amp; I/O.</div>
+            </div>
+          </label>
         </div>
         <div class="toggle-card">
           <label class="toggle-row">

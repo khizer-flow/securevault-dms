@@ -49,6 +49,8 @@ class Database:
                     filename TEXT NOT NULL,
                     storage_path TEXT NOT NULL,
                     size_bytes INTEGER NOT NULL,
+                    compressed_size_bytes INTEGER NOT NULL DEFAULT 0,
+                    is_compressed BOOLEAN NOT NULL DEFAULT 0,
                     sha256_plaintext TEXT NOT NULL,
                     owner_id INTEGER NOT NULL,
                     version INTEGER NOT NULL DEFAULT 1,
