@@ -76,10 +76,24 @@ class EVMAnchorClient:
             except Exception:
                 pass
 
+    def _send_tx(self, tx_func) -> dict:
+        """Send a transaction on either local py-evm (unlocked) or public RPC (raw signed)."""
+        if self.private_key:
+            tx = tx_func.build_transaction({
+                "from": self.account,
+                "nonce": self.w3.eth.get_transaction_count(self.account),
+                "chainId": self.w3.eth.chain_id,
+                "gasPrice": self.w3.eth.gas_price,
+            })
+            signed = self.w3.eth.account.sign_transaction(tx, self.private_key)
+            tx_hash = self.w3.eth.send_raw_transaction(signed.raw_transaction)
+        else:
+            tx_hash = tx_func.transact({"from": self.account})
+        return self.w3.eth.wait_for_transaction_receipt(tx_hash)
+
     def _deploy_contract(self) -> tuple[str, str, int]:
         factory = self.w3.eth.contract(abi=self.abi, bytecode=self.bytecode)
-        tx_hash = factory.constructor().transact({"from": self.account})
-        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
+        receipt = self._send_tx(factory.constructor())
         return (
             receipt.contractAddress,
             "0x" + receipt.transactionHash.hex().removeprefix("0x"),
@@ -108,10 +122,7 @@ class EVMAnchorClient:
         if len(root_bytes) != 32:
             raise ValueError("Merkle root must be exactly 32 bytes")
 
-        tx_hash = self.contract.functions.anchorRoot(tree_size, root_bytes).transact(
-            {"from": self.account}
-        )
-        receipt = self.w3.eth.wait_for_transaction_receipt(tx_hash)
+        receipt = self._send_tx(self.contract.functions.anchorRoot(tree_size, root_bytes))
 
         # Decode the real RootAnchored Solidity event emitted by the EVM
         events = self.contract.events.RootAnchored().process_receipt(receipt)

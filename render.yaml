@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: aegisledger
+    runtime: docker
+    plan: free
+    envVars:
+      - key: SECUREVAULT_DATA_DIR
+        value: /tmp/aegisledger_data
+      - key: SECUREVAULT_ADMIN_TOKEN
+        generateValue: true
+      - key: SECUREVAULT_JWT_SECRET
+        generateValue: true
+      # Optional: Set these in Render Dashboard to anchor live on BSC Testnet (testnet.bscscan.com)
+      # - key: SECUREVAULT_EVM_RPC_URL
+      #   value: https://data-seed-prebsc-1-s1.binance.org:8545
+      # - key: SECUREVAULT_EVM_CONTRACT_ADDRESS
+      #   sync: false
+      # - key: SECUREVAULT_EVM_PRIVATE_KEY
+      #   sync: false
