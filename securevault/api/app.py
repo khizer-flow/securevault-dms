@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, UploadFile
+from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -57,6 +58,20 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
         title="AegisLedger",
         description="Zero-Trust Post-Quantum Document Vault with RFC 6962 Merkle Ledger, Live EVM Anchoring & Explainable UEBA",
         version="2.2.0",
+    )
+
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["*"],
+        allow_credentials=False,
+        allow_methods=["*"],
+        allow_headers=["*"],
+        expose_headers=[
+            "Content-Disposition",
+            "X-SecureVault-Signature-Verified",
+            "X-SecureVault-AEAD-Verified",
+            "X-SecureVault-Audit-Seq",
+        ],
     )
 
     db = Database(db_path)
