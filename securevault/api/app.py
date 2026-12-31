@@ -22,6 +22,7 @@ from pydantic import BaseModel
 from securevault.config import BASE_DIR, DB_PATH, UPLOAD_DIR
 from securevault.ledger.audit_log import AuditLedger
 from securevault.ledger.merkle import MerkleTree
+from securevault.ledger.proof_bundle import export_proof_bundle, verify_proof_bundle
 from securevault.ml.simulator import AttackSimulator
 from securevault.services.auth_service import AuthService, UnlockedUserSession
 from securevault.services.vault_service import VaultService
@@ -53,11 +54,17 @@ class ShamirVerifyRequest(BaseModel):
     shares: List[str]
 
 
+class ShamirRecoverRequest(BaseModel):
+    username: str
+    shares: List[str]
+    new_password: str
+
+
 def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_DIR) -> FastAPI:
     app = FastAPI(
         title="AegisLedger",
-        description="Zero-Trust Post-Quantum Document Vault with RFC 6962 Merkle Ledger, Live EVM Anchoring & Explainable UEBA",
-        version="2.2.0",
+        description="Zero-Trust Post-Quantum Document Vault with X-Wing Hybrid KEM, PADME Padding, RFC 6962 Merkle Ledger, Live EVM Anchoring & Active UEBA",
+        version="2.3.0",
     )
 
     app.add_middleware(
@@ -76,8 +83,14 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
 
     db = Database(db_path)
     ledger = AuditLedger(db)
-    vault = VaultService(db, ledger, storage_dir=storage_dir)
-    auth = AuthService(db, ledger=ledger, on_event_callback=vault.evaluate_audit_event)
+    auth = AuthService(db, ledger=ledger)
+    vault = VaultService(
+        db,
+        ledger,
+        storage_dir=storage_dir,
+        on_quarantine_callback=auth.quarantine_user_sessions,
+    )
+    auth.on_event_callback = vault.evaluate_audit_event
 
     # Expose internals for testing/inspection
     app.state.db = db
@@ -103,7 +116,8 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
         root_info = ledger.get_merkle_root()
         return {
             "status": "ok",
-            "version": "2.1.0",
+            "version": "2.3.0",
+            "kem": "X-Wing(X25519+ML-KEM-768)",
             "merkle_tree_size": root_info["tree_size"],
             "merkle_root": root_info["merkle_root"],
             "active_alerts": len(vault.list_alerts(limit=100)),
@@ -152,6 +166,16 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
         try:
             ok = auth.verify_recovery_shares(session, req.shares)
             return {"verified": ok}
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+
+    @app.post("/api/auth/recovery/reset-password")
+    def recovery_reset_password(req: ShamirRecoverRequest):
+        """Passwordless account recovery using k-of-n Shamir shares (no prior login required)."""
+        try:
+            return auth.recover_account_with_shares(req.username, req.shares, req.new_password)
+        except PermissionError as exc:
+            raise HTTPException(status_code=403, detail=str(exc)) from exc
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
 
@@ -230,7 +254,7 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
     # ------------------------------------------------------------------
 
     @app.get("/api/ledger/events")
-    def ledger_events(limit: int = 50):
+    def ledger_events(limit: int = 50, _session: UnlockedUserSession = Depends(require_session)):
         events = [e.to_dict() for e in ledger.get_all_events()]
         return {"total": len(events), "events": list(reversed(events[-limit:]))}
 
@@ -249,6 +273,18 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
             return {
                 "proof": proof.to_dict(),
                 "verified_independently": MerkleTree.verify_inclusion_proof(proof),
+            }
+        except ValueError as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    @app.get("/api/ledger/proof-bundle/{seq}")
+    def proof_bundle(seq: int, _session: UnlockedUserSession = Depends(require_session)):
+        """Export a standalone .aegisproof.json bundle for offline/trustless verification."""
+        try:
+            bundle = export_proof_bundle(ledger, seq)
+            return {
+                "bundle": bundle,
+                "offline_verification": verify_proof_bundle(bundle),
             }
         except ValueError as exc:
             raise HTTPException(status_code=404, detail=str(exc)) from exc
@@ -276,7 +312,7 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
             raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     @app.post("/api/ledger/anchor")
-    def anchor_root():
+    def anchor_root(_session: UnlockedUserSession = Depends(require_session)):
         try:
             return ledger.anchor_current_root()
         except ValueError as exc:
@@ -291,11 +327,11 @@ def create_app(db_path: str | Path = DB_PATH, storage_dir: str | Path = UPLOAD_D
     # ------------------------------------------------------------------
 
     @app.get("/api/ml/alerts")
-    def get_alerts(limit: int = 50):
+    def get_alerts(limit: int = 50, _session: UnlockedUserSession = Depends(require_session)):
         return {"alerts": vault.list_alerts(limit=limit)}
 
     @app.post("/api/ml/evaluate-simulation")
-    def run_ml_simulation():
+    def run_ml_simulation(_session: UnlockedUserSession = Depends(require_session)):
         sim = AttackSimulator(seed=42)
         _, metrics = sim.evaluate_detector()
         return metrics

@@ -70,7 +70,7 @@
           </div>
           <div>
             <div class="brand-name">AegisLedger</div>
-            <div class="brand-sub">ML-KEM-768 · EVM</div>
+            <div class="brand-sub">X-Wing PQC · EVM</div>
           </div>
         </div>
 
@@ -118,7 +118,7 @@
         <header class="view-header">
           <div>
             <h2>Encrypted Vault</h2>
-            <p class="muted">AES-256-GCM payloads wrapped with post-quantum X25519 + ML-KEM-768 envelopes.</p>
+            <p class="muted">Compress-then-PADMÉ-then-Encrypt (AES-256-GCM) wrapped with IETF X-Wing (X25519 + ML-KEM-768).</p>
           </div>
           <button id="btn-open-upload" class="btn btn-primary">+ Upload Document</button>
         </header>
@@ -297,8 +297,8 @@
           <label class="toggle-row">
             <input id="modal-compress" type="checkbox" checked />
             <div>
-              <strong>Compress-then-Encrypt (zlib)</strong>
-              <div class="muted sm">Compresses standalone files prior to AES-256-GCM encryption to cut storage &amp; I/O.</div>
+              <strong>Compress-then-PADMÉ-then-Encrypt (zlib + PURB)</strong>
+              <div class="muted sm">Compresses then applies PADMÉ length-hiding padding (&le;12% overhead) before AES-256-GCM.</div>
             </div>
           </label>
         </div>

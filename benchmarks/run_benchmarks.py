@@ -87,12 +87,16 @@ def benchmark_pqc_vs_rsa() -> dict:
 def benchmark_aead_throughput() -> list[dict]:
     sizes_kb = [16, 64, 256, 1024, 4096, 10240]
     dek = CryptoPrimitives.generate_dek()
-    aad = b"sv:v2:benchmark-doc:1:1"
+    aad = b"al:v3:benchmark-doc:1:1:z0:p1"
     results = []
+
+    # Warmup pass eliminates cold-start jitter on the smallest payload size
+    _w = CryptoPrimitives.encrypt_aead(os.urandom(64 * 1024), dek, aad=aad)
+    CryptoPrimitives.decrypt_aead(_w, dek, aad=aad)
 
     for kb in sizes_kb:
         data = os.urandom(kb * 1024)
-        iters = 20 if kb <= 1024 else 5
+        iters = 30 if kb <= 1024 else 8
 
         t0 = time.perf_counter()
         blob = None
@@ -148,11 +152,11 @@ def benchmark_merkle_scaling() -> list[dict]:
 def generate_plots(aead_res: list[dict], merkle_res: list[dict], ml_metrics: dict, out_path: Path) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     plt.style.use("dark_background")
-    fig, axes = plt.subplots(1, 3, figsize=(16, 4.8), dpi=180)
+    fig, axes = plt.subplots(2, 2, figsize=(13.5, 9.2), dpi=180)
     fig.patch.set_facecolor("#0b1020")
 
-    # Panel 1: AES-256-GCM Throughput
-    ax = axes[0]
+    # Panel A: AES-256-GCM Throughput
+    ax = axes[0, 0]
     ax.set_facecolor("#121a2f")
     labels = [f"{r['size_kb']}KB" if r["size_kb"] < 1024 else f"{r['size_kb']//1024}MB" for r in aead_res]
     x = np.arange(len(labels))
@@ -160,14 +164,14 @@ def generate_plots(aead_res: list[dict], merkle_res: list[dict], ml_metrics: dic
     ax.bar(x - w / 2, [r["encrypt_mb_s"] for r in aead_res], width=w, color="#38bdf8", label="Encrypt (AES-256-GCM)")
     ax.bar(x + w / 2, [r["decrypt_mb_s"] for r in aead_res], width=w, color="#34d399", label="Decrypt + AAD Verify")
     ax.set_xticks(x)
-    ax.set_xticklabels(labels, fontsize=8)
+    ax.set_xticklabels(labels, fontsize=8.5)
     ax.set_ylabel("Throughput (MB/s)")
-    ax.set_title("A. AEAD Envelope Throughput", fontweight="bold")
+    ax.set_title("A. AEAD Envelope Throughput (Warmup-Adjusted)", fontweight="bold")
     ax.grid(axis="y", alpha=0.2)
-    ax.legend(fontsize=8)
+    ax.legend(fontsize=8.5)
 
-    # Panel 2: RFC 6962 Merkle Proof Scaling
-    ax = axes[1]
+    # Panel B: RFC 6962 Merkle Proof Scaling
+    ax = axes[0, 1]
     ax.set_facecolor("#121a2f")
     ns = [r["tree_size"] for r in merkle_res]
     proof_len = [r["proof_hashes"] for r in merkle_res]
@@ -183,19 +187,37 @@ def generate_plots(aead_res: list[dict], merkle_res: list[dict], ml_metrics: dic
     ax2.plot(ns, ver_us, "s--", color="#fbbf24", linewidth=1.8, label="Verify Latency (µs)")
     ax2.set_ylabel("Verification Latency (µs)", color="#fbbf24")
 
-    # Panel 3: UEBA Anomaly Detector ROC Curve
-    ax = axes[2]
+    # Panel C: UEBA Anomaly Detector ROC Curve
+    ax = axes[1, 0]
     ax.set_facecolor("#121a2f")
     fpr = ml_metrics["roc_curve"]["fpr"]
     tpr = ml_metrics["roc_curve"]["tpr"]
     ax.plot(fpr, tpr, color="#34d399", linewidth=2.4,
-            label=f"Ensemble (AUC = {ml_metrics['ensemble_roc_auc']:.3f})")
+            label=f"Ensemble (AUC = {ml_metrics['ensemble_roc_auc']:.4f})")
     ax.plot([0, 1], [0, 1], "--", color="#64748b", linewidth=1.2, label="Random Baseline")
     ax.set_xlabel("False Positive Rate")
     ax.set_ylabel("True Positive Rate")
-    ax.set_title("C. UEBA Insider-Threat Detection ROC", fontweight="bold")
+    ax.set_title("C. UEBA Synthetic 5-Attack ROC", fontweight="bold")
     ax.grid(alpha=0.2)
     ax.legend(loc="lower right", fontsize=8.5)
+
+    # Panel D: Adaptive Attacker Evasion Trade-off Curve
+    ax = axes[1, 1]
+    ax.set_facecolor("#121a2f")
+    ev = ml_metrics["adaptive_evasion_curve"]
+    rates = [p["docs_per_hour"] for p in ev]
+    recalls = [p["detection_recall"] * 100.0 for p in ev]
+    peaks = [p["peak_risk_score"] * 100.0 for p in ev]
+    ax.plot(rates, recalls, "o-", color="#f43f5e", linewidth=2.2, label="Event-Level Recall (%)")
+    ax.plot(rates, peaks, "s--", color="#a855f7", linewidth=1.8, label="Peak Campaign Risk (×100)")
+    ax.axhline(60.0, color="#fbbf24", linestyle=":", linewidth=1.4, label="Alert Threshold (0.60)")
+    ax.set_xscale("log")
+    ax.set_xlabel("Adaptive Insider Exfiltration Rate (docs / hour, log scale)")
+    ax.set_ylabel("Detection Metric (%)")
+    ax.set_ylim(-5, 108)
+    ax.set_title("D. Adaptive Business-Hours Evasion Trade-off", fontweight="bold")
+    ax.grid(alpha=0.2)
+    ax.legend(loc="lower right", fontsize=8)
 
     plt.tight_layout()
     plt.savefig(out_path, facecolor=fig.get_facecolor())

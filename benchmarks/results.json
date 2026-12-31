@@ -2,59 +2,59 @@
   "aead_throughput": [
     {
       "size_kb": 16,
-      "encrypt_ms": 0.058,
+      "encrypt_ms": 0.009,
       "decrypt_ms": 0.006,
-      "encrypt_mb_s": 270.8,
-      "decrypt_mb_s": 2729.3
+      "encrypt_mb_s": 1834.6,
+      "decrypt_mb_s": 2546.2
     },
     {
       "size_kb": 64,
-      "encrypt_ms": 0.02,
-      "decrypt_ms": 0.015,
-      "encrypt_mb_s": 3203.5,
-      "decrypt_mb_s": 4046.6
+      "encrypt_ms": 0.025,
+      "decrypt_ms": 0.017,
+      "encrypt_mb_s": 2516.4,
+      "decrypt_mb_s": 3598.8
     },
     {
       "size_kb": 256,
-      "encrypt_ms": 0.063,
-      "decrypt_ms": 0.058,
-      "encrypt_mb_s": 3987.2,
-      "decrypt_mb_s": 4337.6
+      "encrypt_ms": 0.066,
+      "decrypt_ms": 0.06,
+      "encrypt_mb_s": 3780.2,
+      "decrypt_mb_s": 4199.6
     },
     {
       "size_kb": 1024,
-      "encrypt_ms": 0.399,
-      "decrypt_ms": 0.408,
-      "encrypt_mb_s": 2508.5,
-      "decrypt_mb_s": 2451.8
+      "encrypt_ms": 0.609,
+      "decrypt_ms": 0.78,
+      "encrypt_mb_s": 1641.2,
+      "decrypt_mb_s": 1282.7
     },
     {
       "size_kb": 4096,
-      "encrypt_ms": 1.599,
-      "decrypt_ms": 1.569,
-      "encrypt_mb_s": 2502.3,
-      "decrypt_mb_s": 2549.8
+      "encrypt_ms": 2.254,
+      "decrypt_ms": 2.936,
+      "encrypt_mb_s": 1774.9,
+      "decrypt_mb_s": 1362.4
     },
     {
       "size_kb": 10240,
-      "encrypt_ms": 4.127,
-      "decrypt_ms": 4.103,
-      "encrypt_mb_s": 2422.8,
-      "decrypt_mb_s": 2437.4
+      "encrypt_ms": 10.13,
+      "decrypt_ms": 7.914,
+      "encrypt_mb_s": 987.2,
+      "decrypt_mb_s": 1263.6
     }
   ],
   "pqc_vs_rsa_kem": {
     "rsa_2048_oaep": {
-      "keygen_ms": 62.92,
-      "wrap_ms": 0.056,
-      "unwrap_ms": 27.928,
+      "keygen_ms": 114.452,
+      "wrap_ms": 0.073,
+      "unwrap_ms": 38.35,
       "ciphertext_bytes": 256
     },
     "hybrid_x25519_mlkem768": {
-      "keygen_ms": 9.163,
-      "wrap_ms": 4.336,
-      "unwrap_ms": 5.753,
-      "envelope_bytes": 1676
+      "keygen_ms": 13.609,
+      "wrap_ms": 6.383,
+      "unwrap_ms": 7.302,
+      "envelope_bytes": 1684
     }
   },
   "merkle_scaling": [
@@ -62,43 +62,43 @@
       "tree_size": 64,
       "proof_hashes": 6,
       "proof_bytes": 192,
-      "gen_ms": 0.155,
-      "verify_us": 7.68
+      "gen_ms": 0.163,
+      "verify_us": 7.35
     },
     {
       "tree_size": 256,
       "proof_hashes": 8,
       "proof_bytes": 256,
-      "gen_ms": 0.584,
-      "verify_us": 10.01
+      "gen_ms": 0.579,
+      "verify_us": 11.37
     },
     {
       "tree_size": 512,
       "proof_hashes": 9,
       "proof_bytes": 288,
-      "gen_ms": 1.149,
-      "verify_us": 11.31
+      "gen_ms": 1.151,
+      "verify_us": 11.79
     },
     {
       "tree_size": 1024,
       "proof_hashes": 10,
       "proof_bytes": 320,
-      "gen_ms": 2.328,
-      "verify_us": 12.46
+      "gen_ms": 2.421,
+      "verify_us": 12.38
     },
     {
       "tree_size": 2048,
       "proof_hashes": 11,
       "proof_bytes": 352,
-      "gen_ms": 4.709,
-      "verify_us": 13.44
+      "gen_ms": 4.864,
+      "verify_us": 13.87
     },
     {
       "tree_size": 4096,
       "proof_hashes": 12,
       "proof_bytes": 384,
-      "gen_ms": 9.354,
-      "verify_us": 14.63
+      "gen_ms": 9.441,
+      "verify_us": 16.13
     }
   ],
   "ueba_evaluation": {
@@ -138,6 +138,50 @@
         "roc_auc": 0.9995,
         "pr_auc": 0.9992
       }
-    }
+    },
+    "adaptive_evasion_curve": [
+      {
+        "interval_sec": 5.0,
+        "docs_per_hour": 720.0,
+        "detection_recall": 0.9167,
+        "peak_risk_score": 0.7821,
+        "campaign_detected": true
+      },
+      {
+        "interval_sec": 15.0,
+        "docs_per_hour": 240.0,
+        "detection_recall": 0.9167,
+        "peak_risk_score": 0.7795,
+        "campaign_detected": true
+      },
+      {
+        "interval_sec": 30.0,
+        "docs_per_hour": 120.0,
+        "detection_recall": 0.9167,
+        "peak_risk_score": 0.7759,
+        "campaign_detected": true
+      },
+      {
+        "interval_sec": 60.0,
+        "docs_per_hour": 60.0,
+        "detection_recall": 0.9167,
+        "peak_risk_score": 0.7789,
+        "campaign_detected": true
+      },
+      {
+        "interval_sec": 120.0,
+        "docs_per_hour": 30.0,
+        "detection_recall": 0.9167,
+        "peak_risk_score": 0.7799,
+        "campaign_detected": true
+      },
+      {
+        "interval_sec": 240.0,
+        "docs_per_hour": 15.0,
+        "detection_recall": 0.9167,
+        "peak_risk_score": 0.618,
+        "campaign_detected": true
+      }
+    ]
   }
 }

@@ -7,6 +7,15 @@ const state = {
   explorerBaseUrl: "",
 };
 
+function escHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
 function toast(msg, isErr = false) {
   const el = document.getElementById("toast");
   el.textContent = msg;
@@ -175,18 +184,21 @@ function renderDocRows(items, tbody, emptyMsg) {
       const pct = Math.round((1 - d.compressed_size_bytes / d.size_bytes) * 100);
       sizeHtml = `<span>${fmtSize(d.compressed_size_bytes)}</span> <span class="tag green" title="Original: ${fmtSize(d.size_bytes)}">-${pct}% zlib</span>`;
     }
+    const safeName = escHtml(d.filename);
+    const safeOwner = escHtml(d.owner_username || "");
+    const jsSafeName = d.filename.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
     return `<tr>
       <td>
         <div class="doc-title">
-          <span>${d.filename}</span>
-          ${isZk ? '<span class="tag indigo">WebCrypto E2EE</span>' : '<span class="tag green">ML-KEM-768</span>'}
+          <span>${safeName}</span>
+          ${isZk ? '<span class="tag indigo">WebCrypto E2EE</span>' : '<span class="tag green">X-Wing PQC</span>'}
         </div>
       </td>
       <td><span class="tag">v${d.version}</span></td>
       <td>${sizeHtml}</td>
-      <td class="muted">${d.isOwner ? `Owner${d.shared_with_count ? ` · ${d.shared_with_count} shared` : ""}` : `Shared by ${d.owner_username}`}</td>
+      <td class="muted">${d.isOwner ? `Owner${d.shared_with_count ? ` · ${d.shared_with_count} shared` : ""}` : `Shared by ${safeOwner}`}</td>
       <td class="right">
-        <button class="btn btn-ghost-sm" onclick="downloadDoc(${d.id}, '${d.filename.replace(/'/g, "\\'")}')">Download</button>
+        <button class="btn btn-ghost-sm" onclick="downloadDoc(${d.id}, '${jsSafeName}')">Download</button>
         ${d.isOwner ? `
           <button class="btn btn-ghost-sm" onclick="openShareModal('share', ${d.id})">Share</button>
           <button class="btn btn-danger-ghost" onclick="openShareModal('revoke', ${d.id})">Revoke</button>
@@ -323,9 +335,9 @@ async function refreshLedger() {
     tbody.innerHTML = data.events.map((e) => `
       <tr>
         <td><code>#${e.seq}</code></td>
-        <td>${e.actor_username}</td>
-        <td><span class="tag">${e.action}</span></td>
-        <td class="muted"><code>${e.entry_hash.slice(0, 18)}…</code></td>
+        <td>${escHtml(e.actor_username)}</td>
+        <td><span class="tag">${escHtml(e.action)}</span></td>
+        <td class="muted"><code>${escHtml(e.entry_hash.slice(0, 18))}…</code></td>
         <td class="right"><button class="btn btn-ghost-sm" onclick="inspectProof(${e.seq})">Verify Proof</button></td>
       </tr>
     `).join("");
@@ -376,8 +388,23 @@ window.inspectProof = async (seq) => {
         <div class="kv"><span>Leaf Hash</span><code>${off.proof.leaf_hash.slice(0, 26)}…</code></div>
         <div class="kv"><span>Merkle Root</span><code>${off.proof.root_hash.slice(0, 26)}…</code></div>
       </div>
+      <button class="btn btn-primary btn-full" onclick="downloadProofBundle(${seq})">Download .aegisproof.json (Offline Verifier)</button>
     `;
-  } catch (e) { content.innerHTML = `<p class="muted">${e.message}</p>`; }
+  } catch (e) { content.innerHTML = `<p class="muted">${escHtml(e.message)}</p>`; }
+};
+
+window.downloadProofBundle = async (seq) => {
+  try {
+    const res = await (await api(`/api/ledger/proof-bundle/${seq}`)).json();
+    const blob = new Blob([JSON.stringify(res.bundle, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `event-${seq}.aegisproof.json`;
+    a.click();
+    URL.revokeObjectURL(url);
+    toast(`Exported standalone .aegisproof.json (offline valid=${res.offline_verification.valid}).`);
+  } catch (e) { toast(e.message, true); }
 };
 
 // =========================================================================
@@ -394,11 +421,11 @@ async function refreshAlerts() {
     tbody.innerHTML = data.alerts.map((a) => `
       <tr>
         <td><code>#${a.audit_seq}</code></td>
-        <td>${a.actor_username}</td>
-        <td><span class="tag">${a.action}</span></td>
-        <td><span class="tag ${a.severity === 'CRITICAL' || a.severity === 'HIGH' ? 'rose' : 'amber'}">${a.risk_score} · ${a.severity}</span></td>
-        <td><code>${a.recommended_action}</code></td>
-        <td class="muted sm">${a.top_contributors.map((c) => `${c.feature} (${c.z_score >= 0 ? "+" : ""}${c.z_score}σ)`).join(" · ")}</td>
+        <td>${escHtml(a.actor_username)}</td>
+        <td><span class="tag">${escHtml(a.action)}</span></td>
+        <td><span class="tag ${a.severity === 'CRITICAL' || a.severity === 'HIGH' ? 'rose' : 'amber'}">${a.risk_score} · ${escHtml(a.severity)}</span></td>
+        <td><code>${escHtml(a.recommended_action)}</code></td>
+        <td class="muted sm">${a.top_contributors.map((c) => `${escHtml(c.feature)} (${c.recon_error_share !== undefined ? `${Math.round(c.recon_error_share * 100)}% MSE, ` : ""}${c.z_score >= 0 ? "+" : ""}${c.z_score}σ)`).join(" · ")}</td>
       </tr>
     `).join("");
   } catch {}

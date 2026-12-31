@@ -1,9 +1,9 @@
-# Formal Threat Model & Security Analysis — SecureVault DMS v2.0
+# Formal Threat Model & Security Analysis — AegisLedger v2.3
 
 ## 1. System Scope & Assets
-SecureVault DMS protects three primary security assets:
-1. **Document Confidentiality & Integrity**: Arbitrary user files encrypted at rest and during multi-recipient sharing.
-2. **Cryptographic Identity & Key Material**: Per-user RSA-2048 (key encapsulation), Ed25519 (non-repudiation), and HKDF-derived SSE search keys.
+AegisLedger protects three primary security assets:
+1. **Document Confidentiality & Integrity**: Arbitrary user files compressed, PADMÉ-padded, and encrypted at rest and during multi-recipient sharing.
+2. **Cryptographic Identity & Key Material**: Per-user **MKEK (Master Key Encryption Key)**, **IETF X-Wing (`X25519 + ML-KEM-768`)** post-quantum hybrid KEM keys, **Ed25519** non-repudiation signing keys, and HKDF-derived SSE search keys.
 3. **Audit History & Behavioral Telemetry**: The complete append-only sequence of authentication, access, sharing, and revocation events.
 
 ---
@@ -21,17 +21,17 @@ We analyze SecureVault DMS under three distinct, realistic adversary classes:
 
 ## 3. Security Properties & Cryptographic Guarantees
 
-### 3.1 Confidentiality & Ciphertext Integrity (IND-CCA2 / AEAD)
-- Every document $D$ is encrypted with a fresh 256-bit random DEK using **AES-256-GCM** with a unique 96-bit CSPRNG nonce.
-- **Associated Data (AAD)** binds immutable metadata `sv:v2:{doc_uuid}:{owner_id}:{version}` into the GCM authentication tag. Any bit-flip in ciphertext *or* attempt by $\mathcal{A}_1$ to transplant a ciphertext blob to another `doc_uuid`, `owner_id`, or `version` fails GCM verification (`InvalidTag`).
+### 3.1 Confidentiality, Ciphertext Integrity & Length-Hiding Padding (IND-CCA2 / AEAD + PADMÉ)
+- Every document $D$ is optionally compressed (`zlib`), padded via **PADMÉ length-hiding padding** (USENIX Security 2019 PURBs, $\le 12\%$ space overhead, $O(\log \log N)$ length leakage) to mitigate compression-ratio side-channel leakage, and encrypted with a fresh 256-bit random DEK using **AES-256-GCM** with a unique 96-bit CSPRNG nonce.
+- **Associated Data (AAD)** binds immutable metadata `al:v3:{doc_uuid}:{owner_id}:{version}:z{0|1}:p1` into the GCM authentication tag. Any bit-flip in ciphertext *or* attempt by $\mathcal{A}_1$ to transplant a ciphertext blob to another `doc_uuid`, `owner_id`, or `version` fails GCM verification (`InvalidTag`).
 
-### 3.2 Zero-Knowledge Key Custody at Rest
+### 3.2 Zero-Knowledge MKEK Key Custody & Passwordless Shamir Recovery
 - User passwords are never stored in plaintext or unsalted hashes; authentication uses **Argon2id** (`t=2, m=64 MiB, p=2`, unique 128-bit salts).
-- User RSA-2048 and Ed25519 private keys are encrypted with **AES-256-GCM** using a separate Argon2id-derived KEK with user-bound AAD (`rsa-priv:{username}`). A full database dump gives $\mathcal{A}_1$ zero raw private keys.
+- Per-user **X-Wing (`X25519 + ML-KEM-768`)** and **Ed25519** private keys are AEAD-wrapped under a random 256-bit **MKEK (Master Key Encryption Key)** with user-bound AAD. The MKEK itself is dual-wrapped: (1) under an Argon2id password KEK, and (2) optionally under a 256-bit recovery key split via **$k$-of-$n$ Shamir's Secret Sharing over $GF(2^8)$**. This enables real passwordless account recovery without losing any encrypted documents or identity keys, while $k-1$ shares reveal strictly zero bits of information.
 
-### 3.3 Non-Repudiation & Multi-Recipient Forward Secrecy on Revocation
+### 3.3 Post-Quantum Multi-Recipient Envelopes, Non-Repudiation & Forward Secrecy on Revocation
 - Every upload/version is signed with the owner's **Ed25519** key over `sv:doc-sig:{doc_uuid}:{version}:{sha256_plaintext}`.
-- Sharing creates a dedicated row in `document_envelopes` (wrapping the DEK with the recipient's RSA-OAEP-SHA256 public key), preserving owner and sibling access.
+- Sharing creates a dedicated row in `document_envelopes` wrapping the DEK via the **IETF X-Wing Hybrid KEM (`X25519 + NIST FIPS 203 ML-KEM-768`)** transcript-bound `SHA3-256(ss_M || ss_X || ct_X || pk_X || XWING_LABEL)` combiner, guaranteeing multi-target IND-CCA2 confidentiality as long as at least one of X25519 or ML-KEM-768 remains unbroken.
 - **Cryptographic Revocation**: Revoking user $U$ deletes $U$'s envelope, generates a fresh 256-bit DEK, increments `version`, re-encrypts the payload under new AAD, and re-wraps the new DEK exclusively for remaining recipients. $U$'s old DEK cannot decrypt version $v+1$.
 
 ### 3.4 Threshold Key Recovery (Information-Theoretic Security)
@@ -60,9 +60,10 @@ We analyze SecureVault DMS under three distinct, realistic adversary classes:
 
 ---
 
-## 5. Post-Quantum & Browser E2EE Hardening (v2.1) + Remaining Research Frontiers
-1. **Post-Quantum Hybrid KEM (`X25519 + ML-KEM-768`, NIST FIPS 203)** *(Implemented in v2.1)*: Document DEKs are wrapped using both classical X25519 ECDH and NIST-standardized ML-KEM-768 lattice KEM combined via HKDF-SHA256, mitigating "Harvest Now, Decrypt Later" quantum adversaries.
-2. **Browser-Side Zero-Knowledge E2EE (`WebCrypto API`)** *(Implemented in v2.1)*: Users can optionally encrypt payloads inside the browser (`PBKDF2-SHA256` + `AES-256-GCM`) before transmission so neither plaintext nor client passphrases ever enter API server RAM.
-3. **Hardware Key Custody (HSM/TPM)** *(Production Roadmap)*: Production government/enterprise deployments should back ledger signing keys with FIPS 140-3 HSMs and replace SQLite with replicated PostgreSQL + encrypted object storage (Docker Compose packaging included).
-4. **SSE Volume & Pattern Leakage** *(Research Frontier)*: Static HMAC blind indexes leak search/access patterns; integrating Dynamic Forward-Private SSE or ORAM is an active research direction.
-5. **Real-World Telemetry Validation** *(Research Frontier)*: Extending the UEBA evaluation from synthetic burst + CERT-style low-and-slow scenarios to full public enterprise datasets (e.g., CMU CERT Insider Threat r6.2).
+## 5. Implemented Hardening (v2.3) & Open Research Frontiers
+1. **IETF X-Wing Hybrid KEM (`X25519 + ML-KEM-768`, NIST FIPS 203)** *(Implemented)*: Transcript-bound `SHA3-256` combiner mitigating "Harvest Now, Decrypt Later" quantum adversaries.
+2. **PADMÉ Length-Hiding Padding + Browser-Side WebCrypto E2EE** *(Implemented)*: Mitigates compression-length side-channels at rest and eliminates server-RAM plaintext exposure in E2EE mode.
+3. **Standalone Trustless `.aegisproof.json` Verification Bundles** *(Implemented)*: Offline CLI/auditor verifier (`python main.py verify-proof`) validates SHA-256, Ed25519, RFC 6962 inclusion proofs, and live EVM `AuditAnchor.sol` state without trusting the API server.
+4. **Closed-Loop Active UEBA Enforcement & Adaptive Evasion Analysis** *(Implemented)*: `CRITICAL` alerts actively revoke the insider's RAM session; adaptive business-hours throttling curves quantify the recall vs. exfiltration-rate boundary of 5-minute sliding-window features.
+5. **Post-Quantum Digital Signatures (`ML-DSA-65` / NIST FIPS 204)** *(Research Frontier)*: Upgrading document & ledger Ed25519 signatures to hybrid `Ed25519 + ML-DSA-65` for full post-quantum authenticity.
+6. **Forward-Private Dynamic SSE & Public Enterprise Traces** *(Research Frontier)*: Replacing static HMAC blind indexes with forward-private hash-chain SSE and evaluating UEBA on full CMU CERT Insider Threat r6.2 logs.

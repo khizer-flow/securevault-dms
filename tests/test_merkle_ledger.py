@@ -77,3 +77,28 @@ def test_real_evm_solidity_onchain_inclusion_verification(tmp_path):
         leaf_hash_hex=forged_leaf,
         audit_path_hex=proof.audit_path,
     ) is False
+
+
+def test_offline_proof_bundle_export_and_tamper_detection(tmp_path):
+    from securevault.ledger.proof_bundle import export_proof_bundle, verify_proof_bundle
+
+    db = Database(tmp_path / "bundle.db")
+    ledger = AuditLedger(db)
+    for i in range(5):
+        ledger.append_event(actor_id=1, actor_username="alice", action="upload", target_doc_id=None, metadata={"idx": i})
+    ledger.anchor_current_root()
+
+    bundle = export_proof_bundle(ledger, 2)
+    report = verify_proof_bundle(bundle)
+    assert report["valid"] is True
+    assert report["checks"]["entry_hash_sha256"] is True
+    assert report["checks"]["ledger_ed25519_signature"] is True
+    assert report["checks"]["rfc6962_merkle_inclusion"] is True
+    assert report["checks"]["evm_anchor_root_match"] is True
+
+    # Tampering with a single field in the offline bundle MUST fail verification
+    bundle["audit_event"]["action"] = "delete"
+    bad_report = verify_proof_bundle(bundle)
+    assert bad_report["valid"] is False
+    assert bad_report["checks"]["entry_hash_sha256"] is False
+    assert bad_report["checks"]["rfc6962_merkle_inclusion"] is False

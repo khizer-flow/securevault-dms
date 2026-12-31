@@ -29,3 +29,15 @@ def test_ueba_feature_attribution_explains_burst():
     assert assessment.is_anomaly is True
     assert assessment.severity in ("HIGH", "CRITICAL")
     assert len(assessment.top_contributors) == 3
+    # Model-faithful Autoencoder reconstruction-error attribution must be present
+    assert "recon_error_share" in assessment.top_contributors[0]
+    assert 0.0 < assessment.top_contributors[0]["recon_error_share"] <= 1.0
+
+
+def test_adaptive_evasion_curve_monotonic_trend():
+    sim = AttackSimulator(seed=42)
+    _, metrics = sim.evaluate_detector()
+    curve = metrics["adaptive_evasion_curve"]
+    assert len(curve) == 6
+    # Fast exfiltration (720 docs/hr) must have higher or equal recall than slow evasion (15 docs/hr)
+    assert curve[0]["detection_recall"] >= curve[-1]["detection_recall"]

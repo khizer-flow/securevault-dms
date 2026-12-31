@@ -169,7 +169,7 @@ class AttackSimulator:
         X_test = FeatureExtractor.extract_batch(test_all)
         y_true = np.array([e.label for e in test_all], dtype=int)
 
-        scores, if_scores, ae_scores, _ = detector.score_matrix(X_test)
+        scores, if_scores, ae_scores, _, _ = detector.score_matrix(X_test)
         y_pred = (scores >= detector.threshold).astype(int)
 
         # Baseline comparison: One-Class SVM (RBF kernel) trained on same benign matrix
@@ -214,6 +214,8 @@ class AttackSimulator:
             },
         }
 
+        adaptive_evasion = self.evaluate_adaptive_evasion(detector)
+
         metrics = {
             "train_benign_samples": len(train_benign),
             "test_benign_samples": len(test_benign),
@@ -229,9 +231,45 @@ class AttackSimulator:
             "fpr_at_95_tpr": round(fpr_at_95_tpr, 4),
             "per_attack_recall": per_attack,
             "model_ablation": ablation,
+            "adaptive_evasion_curve": adaptive_evasion,
             "roc_curve": {
                 "fpr": [round(float(x), 4) for x in fpr_arr],
                 "tpr": [round(float(x), 4) for x in tpr_arr],
             },
         }
         return detector, metrics
+
+    def evaluate_adaptive_evasion(self, detector: EnsembleAnomalyDetector) -> List[Dict[str, float]]:
+        """Adversarial Evasion Study: measure Detection Recall vs. Exfiltration Rate
+        when a defense-aware insider mimics normal business hours (14:00 UTC) and
+        throttles downloads to probe the blind spot of a 5-minute sliding window."""
+        intervals_sec = [5, 15, 30, 60, 120, 240]
+        curve: List[Dict[str, float]] = []
+
+        for idx, gap_s in enumerate(intervals_sec):
+            t0 = self._base_day_ts(45 + idx, 14.0)  # Mimics peak business hours
+            campaign: List[TelemetryEvent] = []
+            for k in range(12):
+                campaign.append(
+                    TelemetryEvent(
+                        timestamp=t0 + k * gap_s,
+                        actor=f"adaptive_eve_{idx}",
+                        action="download",
+                        doc_id=2000 + idx * 20 + k,
+                        payload_bytes=int(self.np_rng.lognormal(mean=11.5, sigma=0.4)),
+                        label=1,
+                        attack_type="adaptive_evasion",
+                    )
+                )
+            X_ev = FeatureExtractor.extract_batch(campaign)
+            scores, _, _, _, _ = detector.score_matrix(X_ev)
+            recall = float(np.mean(scores >= detector.threshold))
+            peak_score = float(np.max(scores))
+            curve.append({
+                "interval_sec": float(gap_s),
+                "docs_per_hour": round(3600.0 / gap_s, 1),
+                "detection_recall": round(recall, 4),
+                "peak_risk_score": round(peak_score, 4),
+                "campaign_detected": bool(peak_score >= detector.threshold),
+            })
+        return curve

@@ -98,53 +98,55 @@ class AuditLedger:
         metadata: Optional[Dict[str, Any]] = None,
         timestamp: Optional[float] = None,
     ) -> AuditEvent:
-        """Append a signed, hash-chained audit entry."""
+        """Atomically append a signed, hash-chained audit entry (BEGIN IMMEDIATE lock)."""
         ts = round(time.time() if timestamp is None else timestamp, 6)
         meta = metadata or {}
 
-        last = self.db.fetch_one(
-            "SELECT seq, entry_hash FROM audit_entries ORDER BY seq DESC LIMIT 1"
-        )
-        next_seq = 0 if last is None else last[0] + 1
-        prev_hash = self.GENESIS_HASH if last is None else last[1]
+        with self.db.transaction(immediate=True) as conn:
+            cur = conn.cursor()
+            last = cur.execute(
+                "SELECT seq, entry_hash FROM audit_entries ORDER BY seq DESC LIMIT 1"
+            ).fetchone()
+            next_seq = 0 if last is None else last[0] + 1
+            prev_hash = self.GENESIS_HASH if last is None else last[1]
 
-        draft = AuditEvent(
-            seq=next_seq,
-            timestamp=ts,
-            actor_id=actor_id,
-            actor_username=actor_username,
-            action=action,
-            target_doc_id=target_doc_id,
-            metadata=meta,
-            prev_hash=prev_hash,
-            entry_hash="",
-            signature_hex="",
-        )
-        payload = draft.canonical_payload()
-        entry_hash = CryptoPrimitives.sha256_bytes(payload)
-        sig_hex = CryptoPrimitives.sign_ed25519(payload, self._signing_priv_pem).hex()
+            draft = AuditEvent(
+                seq=next_seq,
+                timestamp=ts,
+                actor_id=actor_id,
+                actor_username=actor_username,
+                action=action,
+                target_doc_id=target_doc_id,
+                metadata=meta,
+                prev_hash=prev_hash,
+                entry_hash="",
+                signature_hex="",
+            )
+            payload = draft.canonical_payload()
+            entry_hash = CryptoPrimitives.sha256_bytes(payload)
+            sig_hex = CryptoPrimitives.sign_ed25519(payload, self._signing_priv_pem).hex()
 
-        draft.entry_hash = entry_hash
-        draft.signature_hex = sig_hex
+            draft.entry_hash = entry_hash
+            draft.signature_hex = sig_hex
 
-        self.db.execute(
-            """INSERT INTO audit_entries
-               (seq, timestamp, actor_id, actor_username, action, target_doc_id,
-                metadata_json, prev_hash, entry_hash, signature_hex)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-            (
-                draft.seq,
-                draft.timestamp,
-                draft.actor_id,
-                draft.actor_username,
-                draft.action,
-                draft.target_doc_id,
-                json.dumps(draft.metadata, sort_keys=True),
-                draft.prev_hash,
-                draft.entry_hash,
-                draft.signature_hex,
-            ),
-        )
+            cur.execute(
+                """INSERT INTO audit_entries
+                   (seq, timestamp, actor_id, actor_username, action, target_doc_id,
+                    metadata_json, prev_hash, entry_hash, signature_hex)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    draft.seq,
+                    draft.timestamp,
+                    draft.actor_id,
+                    draft.actor_username,
+                    draft.action,
+                    draft.target_doc_id,
+                    json.dumps(draft.metadata, sort_keys=True),
+                    draft.prev_hash,
+                    draft.entry_hash,
+                    draft.signature_hex,
+                ),
+            )
         return draft
 
     def get_all_events(self) -> List[AuditEvent]:

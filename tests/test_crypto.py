@@ -4,10 +4,22 @@ import secrets
 import pytest
 from cryptography.exceptions import InvalidTag
 
+from securevault.crypto.padding import padme_pad, padme_padded_length, padme_unpad
 from securevault.crypto.pqc_hybrid import PostQuantumHybridKEM
 from securevault.crypto.primitives import CryptoPrimitives, EncryptedBlob
 from securevault.crypto.shamir import ShamirSecretSharing, SecretShare
 from securevault.crypto.sse import SearchableEncryption
+
+
+def test_padme_length_hiding_padding_roundtrip_and_overhead():
+    for size in (0, 1, 17, 255, 1024, 5000, 65537):
+        payload = secrets.token_bytes(size)
+        padded = padme_pad(payload)
+        assert padme_unpad(padded) == payload
+        # PADME worst-case overhead is <= 12% for non-trivial files
+        if size >= 256:
+            assert len(padded) <= int((size + 4) * 1.13) + 1
+    assert padme_padded_length(1000) == padme_padded_length(1020)
 
 
 def test_pqc_hybrid_x25519_mlkem768_wrap_unwrap_and_tamper():
@@ -16,6 +28,7 @@ def test_pqc_hybrid_x25519_mlkem768_wrap_unwrap_and_tamper():
     dek = CryptoPrimitives.generate_dek()
 
     envelope = PostQuantumHybridKEM.wrap_dek(dek, pub)
+    assert "X-Wing" in envelope
     assert PostQuantumHybridKEM.unwrap_dek(envelope, priv) == dek
 
     # Wrong recipient's PQC private key MUST fail AEAD verification

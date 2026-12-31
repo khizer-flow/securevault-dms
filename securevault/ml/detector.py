@@ -111,38 +111,42 @@ class EnsembleAnomalyDetector:
         z = (val - p99) / scale
         return 1.0 / (1.0 + np.exp(-1.5 * z))
 
-    def score_matrix(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-        """Return (ensemble_scores, iforest_scores, ae_scores, z_standardized_X)."""
+    def score_matrix(self, X: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+        """Return (ensemble_scores, iforest_scores, ae_scores, z_standardized_X, ae_per_feature_mse)."""
         if not self._is_fitted:
             raise RuntimeError("Detector must be fitted before scoring")
 
         Xs = self.scaler.transform(X)
         raw_if = -self.iforest.decision_function(Xs)
         recon = self.autoencoder.predict(Xs)
-        raw_ae = np.mean((Xs - recon) ** 2, axis=1)
+        per_feat_mse = (Xs - recon) ** 2
+        raw_ae = np.mean(per_feat_mse, axis=1)
 
         if_cal = self._calibrate(raw_if, self._if_p50, self._if_p99)
         ae_cal = self._calibrate(raw_ae, self._ae_p50, self._ae_p99)
 
         # Weighted ensemble: 55% Isolation Forest + 45% Neural Autoencoder
         ensemble = 0.55 * if_cal + 0.45 * ae_cal
-        return ensemble, if_cal, ae_cal, Xs
+        return ensemble, if_cal, ae_cal, Xs, per_feat_mse
 
     def assess_latest(self, events: Sequence[TelemetryEvent]) -> AnomalyAssessment:
         """Assess the most recent event in a chronological event window."""
         if not events:
             raise ValueError("Cannot assess empty event list")
         X = FeatureExtractor.extract_batch(events)
-        ensemble, if_cal, ae_cal, Xs = self.score_matrix(X[-1:])
+        ensemble, if_cal, ae_cal, Xs, per_feat_mse = self.score_matrix(X[-1:])
         score = float(ensemble[0])
         z_vec = Xs[0]
+        feat_err = per_feat_mse[0]
+        total_err = float(np.sum(feat_err)) + 1e-9
 
-        # Per-feature attribution: top-3 features with largest positive/absolute z-deviation
-        # (weighted toward features that increase risk rather than cyclical sin/cos alone)
-        contrib_indices = np.argsort(-np.abs(z_vec))[:3]
+        # Model-faithful XAI attribution: rank features by their share of Autoencoder
+        # reconstruction error (MSE contribution) rather than naive raw z-score alone.
+        contrib_indices = np.argsort(-feat_err)[:3]
         contributors = [
             {
                 "feature": FEATURE_NAMES[int(idx)],
+                "recon_error_share": round(float(feat_err[idx] / total_err), 3),
                 "z_score": round(float(z_vec[idx]), 2),
                 "raw_value": round(float(X[-1, idx]), 3),
             }

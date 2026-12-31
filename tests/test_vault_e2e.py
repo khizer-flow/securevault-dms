@@ -70,16 +70,41 @@ def test_e2e_zero_trust_vault_sharing_revocation_and_sse(tmp_path):
     assert client.get(f"/api/documents/{doc_id}/download", headers=h_alice).content == secret_payload
     assert client.get(f"/api/documents/{doc_id}/download", headers=h_charlie).content == secret_payload
 
-    # 7. Shamir 2-of-3 recovery split & verification
+    # 7. Shamir 2-of-3 recovery split, verification & REAL passwordless account recovery!
     shares = client.post("/api/auth/recovery/split", headers=h_alice, json={"threshold": 2, "total_shares": 3}).json()["shares"]
     assert len(shares) == 3
     r_rec = client.post("/api/auth/recovery/verify", headers=h_alice, json={"shares": [shares[0], shares[2]]})
     assert r_rec.json()["verified"] is True
 
-    # 8. Merkle ledger verification & anchor checkpoint
-    r_anchor = client.post("/api/ledger/anchor")
+    # Passwordless reset via 2 Shamir shares (NO Authorization header!)
+    r_reset = client.post("/api/auth/recovery/reset-password", json={
+        "username": "alice",
+        "shares": [shares[1], shares[2]],
+        "new_password": "Alice_NewPass_2027!",
+    })
+    assert r_reset.status_code == 200
+    assert r_reset.json()["recovered"] is True
+
+    # Old password fails; new password unlocks the EXACT SAME MKEK & decrypts existing v2 document!
+    assert client.post("/api/auth/login", json={"username": "alice", "password": "alice_Pass2026!"}).status_code == 401
+    tok_alice_new = client.post("/api/auth/login", json={"username": "alice", "password": "Alice_NewPass_2027!"}).json()["access_token"]
+    h_alice_new = {"Authorization": f"Bearer {tok_alice_new}"}
+    assert client.get(f"/api/documents/{doc_id}/download", headers=h_alice_new).content == secret_payload
+
+    # 8. Auth-protected Merkle anchor, standalone .aegisproof.json export & verification
+    assert client.post("/api/ledger/anchor").status_code == 401  # Unauthenticated anchor rejected!
+    r_anchor = client.post("/api/ledger/anchor", headers=h_alice_new)
     assert r_anchor.status_code == 200
     r_verify = client.get("/api/ledger/verify")
     assert r_verify.json()["valid"] is True
     r_proof = client.get("/api/ledger/proof/inclusion/0")
     assert r_proof.json()["verified_independently"] is True
+    r_bundle = client.get("/api/ledger/proof-bundle/0", headers=h_alice_new)
+    assert r_bundle.status_code == 200
+    assert r_bundle.json()["offline_verification"]["valid"] is True
+
+    # 9. Active UEBA Session Quarantine enforcement test
+    app.state.auth.quarantine_user_sessions("charlie")
+    r_quarantined = client.get(f"/api/documents/{doc_id}/download", headers=h_charlie)
+    assert r_quarantined.status_code == 401
+    assert "quarantined" in r_quarantined.json()["detail"].lower()

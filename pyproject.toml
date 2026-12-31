@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aegisledger"
+version = "2.3.0"
+description = "Zero-Trust Post-Quantum Document Vault with X-Wing Hybrid KEM, RFC 6962 Merkle Ledger, Live EVM Anchoring & Explainable UEBA"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Khizer Jahangir Khan" }]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+addopts = "-ra"

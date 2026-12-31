@@ -2,15 +2,16 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import sqlite3
 from pathlib import Path
-from typing import Any, List, Optional, Tuple
+from typing import Any, Iterator, List, Optional, Tuple
 
 from securevault.config import DB_PATH
 
 
 class Database:
-    """Thread-safe SQLite database wrapper for SecureVault DMS."""
+    """Thread-safe SQLite database wrapper for AegisLedger."""
 
     def __init__(self, db_path: str | Path = DB_PATH):
         self.db_path = Path(db_path)
@@ -23,6 +24,22 @@ class Database:
         conn.execute("PRAGMA journal_mode = WAL;")
         return conn
 
+    @contextmanager
+    def transaction(self, immediate: bool = True) -> Iterator[sqlite3.Connection]:
+        """Atomic SQLite transaction (BEGIN IMMEDIATE prevents concurrent sequence races)."""
+        conn = self._connect()
+        try:
+            if immediate:
+                conn.isolation_level = None
+                conn.execute("BEGIN IMMEDIATE")
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
     def _init_schema(self) -> None:
         conn = self._connect()
         try:
@@ -34,12 +51,14 @@ class Database:
                     username TEXT UNIQUE NOT NULL,
                     password_hash TEXT NOT NULL,
                     role TEXT NOT NULL DEFAULT 'user',
-                    rsa_public_key TEXT NOT NULL,
-                    wrapped_rsa_private_key TEXT NOT NULL,
+                    rsa_public_key TEXT NOT NULL DEFAULT '',
+                    wrapped_rsa_private_key TEXT NOT NULL DEFAULT '',
                     ed25519_public_key TEXT NOT NULL,
                     wrapped_ed25519_private_key TEXT NOT NULL,
                     pqc_public_key TEXT NOT NULL,
                     wrapped_pqc_private_key TEXT NOT NULL,
+                    wrapped_mkek_password TEXT NOT NULL DEFAULT '',
+                    wrapped_mkek_recovery TEXT NOT NULL DEFAULT '',
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 );
 
@@ -50,6 +69,7 @@ class Database:
                     storage_path TEXT NOT NULL,
                     size_bytes INTEGER NOT NULL,
                     compressed_size_bytes INTEGER NOT NULL DEFAULT 0,
+                    padded_size_bytes INTEGER NOT NULL DEFAULT 0,
                     is_compressed BOOLEAN NOT NULL DEFAULT 0,
                     sha256_plaintext TEXT NOT NULL,
                     owner_id INTEGER NOT NULL,
@@ -64,7 +84,7 @@ class Database:
                     document_id INTEGER NOT NULL,
                     user_id INTEGER NOT NULL,
                     wrapped_dek_hex TEXT NOT NULL,
-                    kem_algorithm TEXT NOT NULL DEFAULT 'X25519+ML-KEM-768',
+                    kem_algorithm TEXT NOT NULL DEFAULT 'X-Wing(X25519+ML-KEM-768)',
                     granted_by_user_id INTEGER NOT NULL,
                     granted_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
                     FOREIGN KEY (document_id) REFERENCES documents(id) ON DELETE CASCADE,
@@ -129,6 +149,16 @@ class Database:
                 );
                 """
             )
+            # Idempotent lightweight schema migrations for existing SQLite databases
+            user_cols = {r[1] for r in cur.execute("PRAGMA table_info(users)").fetchall()}
+            if "wrapped_mkek_password" not in user_cols:
+                cur.execute("ALTER TABLE users ADD COLUMN wrapped_mkek_password TEXT NOT NULL DEFAULT ''")
+            if "wrapped_mkek_recovery" not in user_cols:
+                cur.execute("ALTER TABLE users ADD COLUMN wrapped_mkek_recovery TEXT NOT NULL DEFAULT ''")
+
+            doc_cols = {r[1] for r in cur.execute("PRAGMA table_info(documents)").fetchall()}
+            if "padded_size_bytes" not in doc_cols:
+                cur.execute("ALTER TABLE documents ADD COLUMN padded_size_bytes INTEGER NOT NULL DEFAULT 0")
             conn.commit()
         finally:
             conn.close()
